@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import Mascot from './Mascot';
 
@@ -86,7 +87,7 @@ export function ProgressBar({ value = 0, max = 100, tone = 'eco', height = 'h-3'
 
 export function Modal({ open, onClose, title, subtitle, children, maxWidth = 'max-w-lg' }) {
   if (!open) return null;
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-ink/50 backdrop-blur-[2px]"
       onClick={(e) => e.target === e.currentTarget && onClose?.()}
@@ -114,7 +115,8 @@ export function Modal({ open, onClose, title, subtitle, children, maxWidth = 'ma
         </div>
         <div className="p-5 sm:p-6 overflow-y-auto overscroll-contain">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  Activity,
   CheckCircle2,
   Coins,
   Flag,
+  Inbox,
   PackageCheck,
   RefreshCw,
   Search,
+  Send,
   Settings2,
   ShieldAlert,
   ShieldCheck,
@@ -16,11 +19,15 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { adminApi, charityApi, reportsApi, storeApi } from '../api/endpoints';
+import { usePrefs } from '../context/PreferencesContext';
+import { adminApi, charityApi, reportsApi, storeApi, supportApi } from '../api/endpoints';
 import { apiError } from '../api/client';
+import AdminMonitoringPanel from '../components/AdminMonitoringPanel';
 import { Button, Card, Modal, Pill, Skeleton, timeAgo } from '../components/UI';
 
 const TABS = [
+  { id: 'monitor', label: 'Monitor & Logins', icon: Activity },
+  { id: 'tickets', label: 'Queries & Reports', icon: Inbox },
   { id: 'rules', label: 'Rule Tuner', icon: Settings2 },
   { id: 'charity', label: 'NGO Batches', icon: PackageCheck },
   { id: 'moderation', label: 'Moderation & Drops', icon: Flag },
@@ -30,9 +37,10 @@ const TABS = [
 
 export default function AdminDashboard() {
   const { meta, refreshMeta } = useAuth();
+  const { t } = usePrefs();
   const toast = useToast();
 
-  const [tab, setTab] = useState('rules');
+  const [tab, setTab] = useState('monitor');
   const [loading, setLoading] = useState(true);
   const [overview, setOverview] = useState(null);
   const [settings, setSettings] = useState(null);
@@ -49,27 +57,46 @@ export default function AdminDashboard() {
   const [newBatch, setNewBatch] = useState({ ngoName: '', ngoContact: '', category: 'mixed' });
   const [adjustModal, setAdjustModal] = useState(null);
   const [adjustForm, setAdjustForm] = useState({ amount: 25, note: '' });
+  const [tickets, setTickets] = useState([]);
+  const [openTicketCount, setOpenTicketCount] = useState(0);
+  const [ticketReplies, setTicketReplies] = useState({});
 
   const loadCore = useCallback(async () => {
     try {
-      const [ov, st, bt, fl, si] = await Promise.all([
+      const [ov, st, bt, fl, si, tk] = await Promise.all([
         adminApi.overview(),
         adminApi.getSettings(),
         charityApi.batches(),
         adminApi.flaggedReports(),
         storeApi.list({ limit: 20 }),
+        supportApi.listAll({ limit: 50 }),
       ]);
       setOverview(ov.data);
       setSettings(st.data);
       setBatches(bt.data || []);
       setFlagged(fl.data || []);
       setStoreItems(si.data || []);
+      setTickets(tk.data || []);
+      setOpenTicketCount(tk.meta?.openCount ?? 0);
     } catch (err) {
       toast.error('Failed to load admin console', apiError(err));
     } finally {
       setLoading(false);
     }
   }, [toast]);
+
+  async function handleTicketRespond(ticketId, status) {
+    try {
+      await supportApi.respond(ticketId, {
+        status,
+        adminReply: ticketReplies[ticketId] !== undefined ? ticketReplies[ticketId] : undefined,
+      });
+      toast.celebrate('Official response sent! 📨', 'Sender has been notified.');
+      await loadCore();
+    } catch (err) {
+      toast.error('Could not update ticket', apiError(err));
+    }
+  }
 
   const loadUsers = useCallback(async () => {
     try {
@@ -249,23 +276,21 @@ export default function AdminDashboard() {
   return (
     <div className="space-y-5">
       {/* Admin Top Economy Strip */}
-      <Card className="p-6 bg-gradient-to-r from-ink via-[#182235] to-[#112A1E] text-white border-ink">
+      <Card className="p-5 sm:p-6 keep-dark bg-gradient-to-r from-[#111827] via-[#182235] to-[#112A1E] text-white border-[#1F2937]">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <Pill tone="lime" className="mb-2">
               <ShieldCheck className="w-3.5 h-3.5" /> Admin Control Room
             </Pill>
-            <h1 className="text-2xl font-extrabold tracking-tight">ReLoop Campus Economy</h1>
-            <p className="text-xs text-gray-300 mt-0.5">
-              Tune point formulas, moderate reports, dispatch NGO batches, and verify cryptographic ledger integrity.
-            </p>
+            <h1 className="text-2xl font-extrabold tracking-tight">{t('adminTitle')}</h1>
+            <p className="text-xs text-gray-300 mt-0.5">{t('adminSub')}</p>
           </div>
           <Button
             variant={overview.events.doublePointsActive ? 'urgent' : 'hot'}
             onClick={toggleDoublePoints}
           >
             <Zap className="w-4 h-4" />
-            {overview.events.doublePointsActive ? 'Stop 2x CP Event' : 'Launch 24h Double-Points'}
+            {overview.events.doublePointsActive ? t('stopDouble') : t('launchDouble')}
           </Button>
         </div>
 
@@ -301,9 +326,76 @@ export default function AdminDashboard() {
             {id === 'moderation' && flagged.length > 0 && (
               <span className="px-1.5 py-0.5 rounded-full bg-urgent text-white text-[10px]">{flagged.length}</span>
             )}
+            {id === 'tickets' && openTicketCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-hot text-white text-[10px]">{openTicketCount}</span>
+            )}
           </button>
         ))}
       </div>
+
+      {/* TAB 0: LIVE WEBSITE MONITOR & LOGIN TELEMETRY */}
+      {tab === 'monitor' && <AdminMonitoringPanel />}
+
+      {/* TAB 0.5: OFFICIAL QUERIES, COMPLAINTS & REQUESTS INBOX */}
+      {tab === 'tickets' && (
+        <Card className="p-5 space-y-4">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div>
+              <h3 className="text-sm font-extrabold text-ink flex items-center gap-2">
+                <Inbox className="w-4 h-4 text-hot" /> Official Queries, Complaints & Requests ({tickets.length})
+              </h3>
+              <p className="text-xs text-muted">Private official submissions from Students & Branch Incharges.</p>
+            </div>
+            <Button size="sm" variant="outline" onClick={loadCore}>
+              <RefreshCw className="w-3.5 h-3.5" /> Refresh
+            </Button>
+          </div>
+
+          {tickets.length === 0 ? (
+            <p className="py-10 text-center text-xs text-muted">Inbox zero — no official tickets filed yet!</p>
+          ) : (
+            <div className="space-y-3.5">
+              {tickets.map((tk) => (
+                <div key={tk._id} className="p-4 rounded-2xl bg-canvas border border-line space-y-3">
+                  <div className="flex items-start justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <Pill tone={tk.status === 'resolved' ? 'eco' : tk.status === 'in_review' ? 'sky' : tk.status === 'closed' ? 'neutral' : 'hot'}>
+                        {tk.status.replace('_', ' ')}
+                      </Pill>
+                      <Pill tone="neutral" className="!text-[10px]">{tk.category.replace('_', ' ')}</Pill>
+                      {tk.priority === 'urgent' && <Pill tone="urgent" className="!text-[10px]">Urgent</Pill>}
+                    </div>
+                    <span className="text-[11px] text-muted">
+                      {tk.sender?.name} ({tk.senderRole}{tk.senderBranch ? ` · ${tk.senderBranch}` : ''}) · {timeAgo(tk.createdAt)}
+                    </span>
+                  </div>
+                  <div>
+                    <h4 className="text-sm font-extrabold text-ink">{tk.subject}</h4>
+                    <p className="text-xs text-muted mt-1 leading-relaxed whitespace-pre-line">{tk.message}</p>
+                    {tk.reference && <p className="text-[11px] font-mono text-eco-dark mt-1">Ref: {tk.reference}</p>}
+                  </div>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      value={ticketReplies[tk._id] ?? tk.adminReply ?? ''}
+                      onChange={(e) => setTicketReplies((p) => ({ ...p, [tk._id]: e.target.value }))}
+                      placeholder="Write official Admin response..."
+                      className="flex-1 px-3 py-2 rounded-xl border border-line bg-white text-xs"
+                    />
+                    <div className="flex gap-1.5 shrink-0">
+                      <Button size="sm" variant="outline" onClick={() => handleTicketRespond(tk._id, 'in_review')}>
+                        In Review
+                      </Button>
+                      <Button size="sm" onClick={() => handleTicketRespond(tk._id, 'resolved')}>
+                        <Send className="w-3.5 h-3.5" /> Reply & Resolve
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+      )}
 
       {/* TAB 1: RULE TUNER */}
       {tab === 'rules' && (

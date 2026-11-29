@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import * as ctrl from '../controllers/store.controller.js';
 import { protect, requirePermission } from '../middleware/auth.js';
+import { cacheResponse } from '../middleware/cache.js';
 import { upload } from '../middleware/upload.js';
 import { validate } from '../middleware/validate.js';
 import { idParam, store as v } from '../validators/schemas.js';
@@ -9,8 +10,8 @@ const router = Router();
 router.use(protect);
 
 router.get('/', validate({ query: v.list }), ctrl.listItems);
-router.get('/categories', ctrl.categories);
-router.get('/categories/stats', ctrl.categoryStats);
+router.get('/categories', cacheResponse(60), ctrl.categories);
+router.get('/categories/stats', cacheResponse(20), ctrl.categoryStats);
 router.get('/drop-of-day', ctrl.dropOfDay);
 router.get('/mine', ctrl.myStore);
 router.post('/', requirePermission('store:list'), upload.array('photos', 4), validate({ body: v.create }), ctrl.createListing);

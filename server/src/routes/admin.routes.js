@@ -8,6 +8,8 @@ const router = Router();
 router.use(protect);
 
 router.get('/overview', requirePermission('settings:manage'), ctrl.overview);
+router.get('/monitoring', requirePermission('settings:manage'), ctrl.monitoring);
+router.get('/logins', requirePermission('settings:manage'), validate({ query: v.logins }), ctrl.loginLogs);
 
 router.get('/users', requirePermission('users:manage'), validate({ query: v.users }), ctrl.listUsers);
 router.patch('/users/:id/role', requirePermission('users:manage'), validate({ params: idParam, body: v.role }), ctrl.updateRole);

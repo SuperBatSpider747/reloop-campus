@@ -1,10 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, GraduationCap, ShieldCheck, Sparkles, UserCheck, Zap } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { usePrefs } from '../context/PreferencesContext';
+import { metaApi } from '../api/endpoints';
 import { apiError } from '../api/client';
 import Mascot from '../components/Mascot';
+import ThemeLangControls from '../components/ThemeLangControls';
 import { Button, Card, Pill } from '../components/UI';
 
 const DEMO_ACCOUNTS = [
@@ -41,6 +44,7 @@ const DEFAULT_BRANCHES = ['CSE', 'ECE', 'ME', 'CE', 'EEE', 'BBA'];
 
 export default function LoginPage() {
   const { login, register, meta } = useAuth();
+  const { t } = usePrefs();
   const toast = useToast();
   const navigate = useNavigate();
 
@@ -51,6 +55,18 @@ export default function LoginPage() {
   const [branch, setBranch] = useState('CSE');
   const [busy, setBusy] = useState(false);
   const [demoBusy, setDemoBusy] = useState(null);
+  const [apiStatus, setApiStatus] = useState('checking'); // checking | online | offline
+
+  useEffect(() => {
+    let alive = true;
+    metaApi
+      .health()
+      .then(() => alive && setApiStatus('online'))
+      .catch(() => alive && setApiStatus('offline'));
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const branches = meta?.branches?.map((b) => b.code) || DEFAULT_BRANCHES;
 
@@ -88,7 +104,20 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-[100dvh] flex items-center justify-center p-3.5 sm:p-6">
+    <div className="min-h-[100dvh] flex flex-col items-center justify-center p-3.5 sm:p-6 gap-3">
+      {/* Top Floating Status + Theme & Language Controls */}
+      <div className="w-full max-w-5xl flex items-center justify-between gap-2">
+        <Pill tone={apiStatus === 'online' ? 'eco' : apiStatus === 'offline' ? 'urgent' : 'neutral'}>
+          <span
+            className={`w-2 h-2 rounded-full ${
+              apiStatus === 'online' ? 'bg-eco' : apiStatus === 'offline' ? 'bg-urgent animate-pulse' : 'bg-muted animate-pulse'
+            }`}
+          />
+          {apiStatus === 'online' ? 'API Connected' : apiStatus === 'offline' ? 'Backend Offline (start /server)' : 'Connecting...'}
+        </Pill>
+        <ThemeLangControls />
+      </div>
+
       <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-stretch">
         {/* Left Hero Bento Card */}
         <Card className="lg:col-span-7 p-5 sm:p-8 flex flex-col justify-between bg-gradient-to-br from-white via-white to-eco-soft/50 relative overflow-hidden">
@@ -97,9 +126,9 @@ export default function LoginPage() {
           <div>
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <Pill tone="eco">
-                <Sparkles className="w-3.5 h-3.5" /> Campus Circular Economy
+                <Sparkles className="w-3.5 h-3.5" /> {t('heroPill')}
               </Pill>
-              <Pill tone="lime">1 Unified CP Ledger</Pill>
+              <Pill tone="lime">{t('heroLedgerPill')}</Pill>
             </div>
 
             <div className="mt-4 sm:mt-6 flex items-center gap-3.5 sm:gap-4">
@@ -108,10 +137,10 @@ export default function LoginPage() {
               </div>
               <div>
                 <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-ink">
-                  ReLoop<span className="text-eco">.</span> Campus
+                  ReLoop<span className="text-eco">.</span> {t('brandSub')}
                 </h1>
                 <p className="text-xs sm:text-sm text-muted mt-1 leading-snug">
-                  Clean campus, flip dorm gear, fuel your ACP — zero clutter, pure campus dopamine.
+                  {t('heroTagline')}
                 </p>
               </div>
             </div>
@@ -119,9 +148,9 @@ export default function LoginPage() {
             {/* Quick feature pills */}
             <div className="mt-4 sm:mt-6 flex sm:grid sm:grid-cols-3 gap-2 overflow-x-auto no-scrollbar pb-0.5">
               {[
-                { emoji: '🚨', label: '60m SOS Bounties', sub: '2x CP clutch' },
-                { emoji: '🛍️', label: 'P2P Recycle Store', sub: 'Escrow & Steals' },
-                { emoji: '♻️', label: '+25% Weekly Combo', sub: 'Full-loop bonus' },
+                { emoji: '🚨', label: t('featSos'), sub: t('featSosSub') },
+                { emoji: '🛍️', label: t('featStore'), sub: t('featStoreSub') },
+                { emoji: '♻️', label: t('featCombo'), sub: t('featComboSub') },
               ].map((item) => (
                 <div key={item.label} className="rounded-2xl bg-canvas border border-line p-2.5 sm:p-3 shrink-0 min-w-[140px] sm:min-w-0">
                   <span className="text-base sm:text-lg">{item.emoji}</span>
@@ -136,9 +165,9 @@ export default function LoginPage() {
           <div className="mt-5 sm:mt-7 pt-5 sm:pt-6 border-t border-line">
             <div className="flex items-center justify-between mb-3">
               <span className="text-xs font-extrabold uppercase tracking-wider text-ink flex items-center gap-1.5">
-                <Zap className="w-3.5 h-3.5 text-hot" /> 1-Click Demo Role Switcher
+                <Zap className="w-3.5 h-3.5 text-hot" /> {t('demoTitle')}
               </span>
-              <span className="text-[11px] text-muted">Instant pre-seeded accounts</span>
+              <span className="text-[11px] text-muted">{t('demoSub')}</span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -184,24 +213,22 @@ export default function LoginPage() {
                   mode === tab ? 'bg-white text-ink shadow-xs border border-line' : 'text-muted hover:text-ink'
                 }`}
               >
-                {tab === 'login' ? 'Sign In' : 'Create Student Account'}
+                {tab === 'login' ? t('signIn') : t('createAccount')}
               </button>
             ))}
           </div>
 
           <h2 className="text-xl font-extrabold text-ink">
-            {mode === 'login' ? 'Drop back in 👋' : 'Join the campus loop 🌱'}
+            {mode === 'login' ? t('dropBackIn') : t('joinLoop')}
           </h2>
           <p className="text-xs text-muted mt-1">
-            {mode === 'login'
-              ? 'Use your campus email or tap any demo card on the left.'
-              : 'New students get +50 CP starter fuel automatically.'}
+            {mode === 'login' ? t('loginHint') : t('registerHint')}
           </p>
 
           <form onSubmit={handleSubmit} className="mt-5 space-y-4">
             {mode === 'register' && (
               <div>
-                <label className="block text-xs font-bold text-ink mb-1.5">Full Name</label>
+                <label className="block text-xs font-bold text-ink mb-1.5">{t('fullName')}</label>
                 <input
                   type="text"
                   required
@@ -214,7 +241,7 @@ export default function LoginPage() {
             )}
 
             <div>
-              <label className="block text-xs font-bold text-ink mb-1.5">Campus Email</label>
+              <label className="block text-xs font-bold text-ink mb-1.5">{t('campusEmail')}</label>
               <input
                 type="email"
                 required
@@ -226,7 +253,7 @@ export default function LoginPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-ink mb-1.5">Password</label>
+              <label className="block text-xs font-bold text-ink mb-1.5">{t('password')}</label>
               <input
                 type="password"
                 required
@@ -240,7 +267,7 @@ export default function LoginPage() {
 
             {mode === 'register' && (
               <div>
-                <label className="block text-xs font-bold text-ink mb-1.5">Branch</label>
+                <label className="block text-xs font-bold text-ink mb-1.5">{t('branch')}</label>
                 <div className="grid grid-cols-3 gap-2">
                   {branches.map((code) => (
                     <button
@@ -261,13 +288,13 @@ export default function LoginPage() {
             )}
 
             <Button type="submit" size="lg" disabled={busy} className="w-full mt-2">
-              {busy ? 'Working...' : mode === 'login' ? 'Sign In to ReLoop' : 'Create Account (+50 CP)'}
+              {busy ? '...' : mode === 'login' ? t('signInBtn') : t('signUpBtn')}
               <ArrowRight className="w-4 h-4" />
             </Button>
           </form>
 
           <p className="mt-5 text-[11px] text-center text-muted">
-            Demo password for all seeded logins: <code className="px-1.5 py-0.5 rounded bg-canvas border border-line font-semibold text-ink">Password123!</code>
+            {t('demoPwdHint')} <code className="px-1.5 py-0.5 rounded bg-canvas border border-line font-semibold text-ink">Password123!</code>
           </p>
         </Card>
       </div>

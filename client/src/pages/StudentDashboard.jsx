@@ -18,9 +18,12 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { usePrefs } from '../context/PreferencesContext';
 import { acpApi, charityApi, pointsApi, reportsApi, storeApi, userApi } from '../api/endpoints';
 import { apiError } from '../api/client';
 import Mascot from '../components/Mascot';
+import EcoGardenCard from '../components/EcoGardenCard';
+import ThoughtNote from '../components/ThoughtNote';
 import { Button, Card, Modal, Pill, ProgressBar, Skeleton, timeAgo } from '../components/UI';
 
 const TX_LABELS = {
@@ -39,6 +42,7 @@ const TX_LABELS = {
 
 export default function StudentDashboard() {
   const { user, refreshUser } = useAuth();
+  const { t } = usePrefs();
   const toast = useToast();
 
   const [loading, setLoading] = useState(true);
@@ -131,6 +135,10 @@ export default function StudentDashboard() {
 
   return (
     <div className="space-y-4 sm:space-y-5">
+      <ThoughtNote id="student-hub" emoji="🌱" title="Start here">
+        Every cleanup, store listing, and charity drop feeds your CP wallet. Finish all 3 in a week for +25% CP, then convert eligible CP into Activity Points (ACP) below!
+      </ThoughtNote>
+
       {/* Row 1: Hero Greeting + Live ACP Fuel Gauge */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
         {/* Hero Greeting Bento */}
@@ -151,11 +159,10 @@ export default function StudentDashboard() {
                 ))}
               </div>
               <h1 className="mt-2.5 text-xl sm:text-3xl font-extrabold tracking-tight text-ink">
-                Yo {firstName}, ready to run the loop?
+                {t('studentGreeting', { name: firstName })}
               </h1>
               <p className="text-xs sm:text-sm text-muted mt-1">
-                This week you’ve stacked <strong className="text-ink tabular-nums">{summary?.thisWeek?.earned ?? 0} CP</strong> across{' '}
-                <strong className="text-ink tabular-nums">{summary?.thisWeek?.actions ?? 0}</strong> verified eco-moves.
+                {t('studentSub', { cp: summary?.thisWeek?.earned ?? 0, actions: summary?.thisWeek?.actions ?? 0 })}
               </p>
             </div>
             <Mascot mood={combo?.completed ? 'celebrate' : 'happy'} size={58} float className="shrink-0 sm:w-[76px] sm:h-[76px]" />
@@ -164,10 +171,10 @@ export default function StudentDashboard() {
           {/* KPI Strip */}
           <div className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-3">
             {[
-              { label: 'Wallet CP', value: user.cpBalance.toLocaleString(), sub: `${gauge?.eligibleCp ?? 0} ACP-eligible` },
-              { label: 'ACP Earned', value: `${user.acpEarned}`, sub: `${gauge?.usedThisSemester ?? 0}/${gauge?.semesterCap ?? 20} this sem` },
-              { label: 'Cleanups', value: user.stats?.cleanups ?? 0, sub: `${user.stats?.sosResponses ?? 0} SOS clutches` },
-              { label: 'Charity Drops', value: user.stats?.charityDrops ?? 0, sub: `${user.stats?.sales ?? 0} store sales` },
+              { label: t('walletCp'), value: user.cpBalance.toLocaleString(), sub: `${gauge?.eligibleCp ?? 0} ACP-eligible` },
+              { label: t('acpEarned'), value: `${user.acpEarned}`, sub: `${gauge?.usedThisSemester ?? 0}/${gauge?.semesterCap ?? 20} sem` },
+              { label: t('cleanups'), value: user.stats?.cleanups ?? 0, sub: `${user.stats?.sosResponses ?? 0} SOS` },
+              { label: t('charityDrops'), value: user.stats?.charityDrops ?? 0, sub: `${user.stats?.sales ?? 0} sales` },
             ].map((k) => (
               <div key={k.label} className="rounded-2xl bg-white/90 border border-line p-3">
                 <p className="text-[11px] font-semibold text-muted">{k.label}</p>
@@ -180,7 +187,7 @@ export default function StudentDashboard() {
           {/* Aura Title Switcher */}
           {unlockedTitles.length > 0 && (
             <div className="mt-4 pt-3.5 border-t border-line flex items-center gap-2 flex-wrap">
-              <span className="text-[11px] font-bold text-muted uppercase tracking-wider">Aura Title:</span>
+              <span className="text-[11px] font-bold text-muted uppercase tracking-wider">{t('auraTitleLabel')}</span>
               {unlockedTitles.map((t) => (
                 <button
                   key={t}
@@ -209,7 +216,7 @@ export default function StudentDashboard() {
                   <Fuel className="w-5 h-5" />
                 </div>
                 <div>
-                  <h2 className="text-base font-extrabold text-ink">ACP Fuel Gauge</h2>
+                  <h2 className="text-base font-extrabold text-ink">{t('acpGaugeTitle')}</h2>
                   <p className="text-[11px] text-muted">{gauge?.semester} · {gauge?.cpPerAcp} CP = 1 ACP</p>
                 </div>
               </div>
@@ -220,7 +227,7 @@ export default function StudentDashboard() {
             <div className="mt-5 p-4 rounded-2xl bg-canvas border border-line">
               <div className="flex items-end justify-between gap-2 mb-2">
                 <div>
-                  <p className="text-[11px] font-semibold text-muted">ACP-Eligible Fuel</p>
+                  <p className="text-[11px] font-semibold text-muted">{t('acpEligibleFuel')}</p>
                   <p className="text-2xl font-extrabold text-ink tabular-nums">
                     {gauge?.eligibleCp ?? 0} <span className="text-sm font-semibold text-muted">/ {gauge?.cpPerAcp ?? 100} CP</span>
                   </p>
@@ -230,11 +237,11 @@ export default function StudentDashboard() {
               <ProgressBar value={gauge?.eligibleCp ?? 0} max={gauge?.cpPerAcp ?? 100} height="h-3.5" />
               <div className="mt-2.5 flex items-center justify-between text-[11px] text-muted">
                 <span>
-                  {gauge?.cpToNextAcp === 0 ? 'Ready to convert now!' : `${gauge?.cpToNextAcp} more CP for +1 ACP`}
+                  {gauge?.cpToNextAcp === 0 ? t('readyToConvert') : t('moreCpForAcp', { cp: gauge?.cpToNextAcp })}
                 </span>
                 {gauge?.nextTier && (
                   <span>
-                    Next tier: <strong className="text-ink">{gauge.nextTier.name}</strong> ({gauge.nextTier.acp} ACP)
+                    Next: <strong className="text-ink">{gauge.nextTier.name}</strong> ({gauge.nextTier.acp} ACP)
                   </span>
                 )}
               </div>
@@ -242,7 +249,7 @@ export default function StudentDashboard() {
 
             {/* Semester Cap Bar */}
             <div className="mt-3.5 flex items-center justify-between text-xs">
-              <span className="text-muted font-medium">Semester ACP Cap</span>
+              <span className="text-muted font-medium">{t('semesterCap')}</span>
               <span className="font-bold text-ink tabular-nums">
                 {gauge?.usedThisSemester ?? 0} / {gauge?.semesterCap ?? 20} ACP
               </span>
@@ -264,7 +271,7 @@ export default function StudentDashboard() {
             className="w-full mt-5"
           >
             <Zap className="w-4 h-4" />
-            {gauge?.canConvert ? `Convert CP → ACP (up to +${gauge.maxConvertible})` : 'Stack More Eligible CP'}
+            {gauge?.canConvert ? t('convertBtn', { max: gauge.maxConvertible }) : t('stackMoreCp')}
           </Button>
         </Card>
       </div>
@@ -276,10 +283,10 @@ export default function StudentDashboard() {
           <div className="flex items-start justify-between gap-2">
             <div>
               <h2 className="text-base font-extrabold text-ink flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-eco" /> Weekly Circular Combo
+                <Sparkles className="w-4 h-4 text-eco" /> {t('weeklyComboTitle')}
               </h2>
               <p className="text-xs text-muted mt-0.5">
-                Hit all 3 loops in {combo?.weekKey} for a <strong className="text-eco">+{combo?.bonusPct ?? 25}% CP</strong> boost.
+                {t('weeklyComboSub', { week: combo?.weekKey, pct: combo?.bonusPct ?? 25 })}
               </p>
             </div>
             <Pill tone={combo?.completed ? 'lime' : 'neutral'}>
@@ -390,20 +397,28 @@ export default function StudentDashboard() {
         </div>
       </div>
 
+      {/* Row 2.5: Blooming Botanical Badge Garden */}
+      <EcoGardenCard
+        badges={user.badges || []}
+        activeTitle={user.auraTitle}
+        onEquipTitle={handleEquipTitle}
+        busy={titleBusy}
+      />
+
       {/* Row 3: Recent CP Ledger Feed */}
       <Card className="p-4 sm:p-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
           <div>
-            <h2 className="text-base font-extrabold text-ink">Recent CP Ledger</h2>
-            <p className="text-xs text-muted">Immutable history of every point earned, held in escrow, or converted.</p>
+            <h2 className="text-base font-extrabold text-ink">{t('recentLedgerTitle')}</h2>
+            <p className="text-xs text-muted">{t('recentLedgerSub')}</p>
           </div>
           <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
             {[
-              { id: '', label: 'All' },
-              { id: 'CLEANUP_REWARD', label: 'Cleanups' },
-              { id: 'CHARITY_REWARD', label: 'Charity' },
-              { id: 'ESCROW_HOLD', label: 'Escrow' },
-              { id: 'ACP_CONVERSION', label: 'ACP' },
+              { id: '', label: t('filterAll') },
+              { id: 'CLEANUP_REWARD', label: t('filterCleanups') },
+              { id: 'CHARITY_REWARD', label: t('filterCharity') },
+              { id: 'ESCROW_HOLD', label: t('filterEscrow') },
+              { id: 'ACP_CONVERSION', label: t('filterAcp') },
             ].map((f) => (
               <button
                 key={f.id}
@@ -476,18 +491,58 @@ export default function StudentDashboard() {
                 +{acpAmount} ACP ({acpAmount * (gauge?.cpPerAcp ?? 100)} CP)
               </span>
             </div>
-            <input
-              type="range"
-              min={1}
-              max={Math.max(1, gauge?.maxConvertible ?? 1)}
-              value={acpAmount}
-              onChange={(e) => setAcpAmount(Number(e.target.value))}
-              className="w-full accent-eco cursor-pointer"
-            />
-            <div className="flex justify-between text-[11px] text-muted tabular-nums mt-1">
-              <span>1 ACP</span>
-              <span>Max now: {gauge?.maxConvertible ?? 1} ACP</span>
+
+            <div className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-canvas border border-line">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={acpAmount <= 1}
+                onClick={() => setAcpAmount((a) => Math.max(1, a - 1))}
+              >
+                −
+              </Button>
+              <div className="text-center">
+                <p className="text-2xl font-extrabold text-ink tabular-nums">+{acpAmount} ACP</p>
+                <p className="text-[11px] text-muted tabular-nums">
+                  Uses {acpAmount * (gauge?.cpPerAcp ?? 100)} of {gauge?.eligibleCp ?? 0} eligible CP
+                </p>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={acpAmount >= Math.max(1, gauge?.maxConvertible ?? 1)}
+                onClick={() => setAcpAmount((a) => Math.min(Math.max(1, gauge?.maxConvertible ?? 1), a + 1))}
+              >
+                +
+              </Button>
             </div>
+
+            {(gauge?.maxConvertible ?? 1) > 1 ? (
+              <div className="mt-2.5 flex items-center justify-between gap-2">
+                <input
+                  type="range"
+                  min={1}
+                  max={gauge.maxConvertible}
+                  value={acpAmount}
+                  onChange={(e) => setAcpAmount(Number(e.target.value))}
+                  className="flex-1 accent-eco cursor-pointer"
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="soft"
+                  onClick={() => setAcpAmount(gauge.maxConvertible)}
+                >
+                  Max ({gauge.maxConvertible})
+                </Button>
+              </div>
+            ) : (
+              <p className="text-[11px] text-muted mt-2 text-center">
+                You have enough eligible CP for <strong>1 ACP</strong> right now ({(gauge?.eligibleCp ?? 0) - (gauge?.cpPerAcp ?? 100)} CP stays in your fuel tank).
+              </p>
+            )}
           </div>
 
           <div className="rounded-xl bg-canvas border border-line p-3 text-[11px] text-muted space-y-1">

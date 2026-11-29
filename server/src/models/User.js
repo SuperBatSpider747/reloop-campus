@@ -72,6 +72,10 @@ const userSchema = new Schema(
     },
     isActive: { type: Boolean, default: true },
     lastSeenAt: { type: Date, default: null },
+    loginCount: { type: Number, default: 0, min: 0 },
+    lastLoginAt: { type: Date, default: null },
+    lastLoginIp: { type: String, default: null },
+    lastDevice: { type: String, default: null },
   },
   {
     timestamps: true,

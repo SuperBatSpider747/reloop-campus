@@ -6,6 +6,7 @@ import {
   Flame,
   MapPin,
   Plus,
+  QrCode,
   Siren,
   Sparkles,
   Upload,
@@ -14,11 +15,14 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { usePrefs } from '../context/PreferencesContext';
 import { reportsApi } from '../api/endpoints';
 import { apiError } from '../api/client';
 import { useCountdown } from '../hooks/useCountdown';
 import BeforeAfterSlider from '../components/BeforeAfterSlider';
 import Mascot from '../components/Mascot';
+import QrPassModal from '../components/QrPassModal';
+import ThoughtNote from '../components/ThoughtNote';
 import { Button, Card, EmptyState, Modal, Pill, ProgressBar, Skeleton, timeAgo } from '../components/UI';
 
 const KUDOS_PILLS = [
@@ -28,7 +32,7 @@ const KUDOS_PILLS = [
   { key: 'crown', emoji: '👑', label: 'Crown' },
 ];
 
-function SosCard({ report, isStudent, onJoin, onLeave, onOpenProof, busy }) {
+function SosCard({ report, isStudent, onJoin, onLeave, onOpenProof, onOpenQr, busy }) {
   const { formatted, expired } = useCountdown(report.expiresAt);
   const full = report.slotsLeft <= 0;
 
@@ -54,6 +58,8 @@ function SosCard({ report, isStudent, onJoin, onLeave, onOpenProof, busy }) {
           <img
             src={report.photo}
             alt={report.title}
+            loading="lazy"
+            decoding="async"
             className="w-24 h-24 rounded-2xl object-cover border border-line shrink-0 bg-canvas"
           />
           <div className="min-w-0 flex-1">
@@ -85,8 +91,11 @@ function SosCard({ report, isStudent, onJoin, onLeave, onOpenProof, busy }) {
         <div className="mt-4 pt-3.5 border-t border-urgent/15 flex flex-wrap items-center gap-2">
           {report.isInSquad ? (
             <>
+              <Button size="sm" variant="soft" onClick={() => onOpenQr(report)} disabled={busy}>
+                <QrCode className="w-4 h-4" /> My QR Pass
+              </Button>
               <Button size="sm" onClick={() => onOpenProof(report)} disabled={busy} className="flex-1">
-                <Camera className="w-4 h-4" /> Submit After Proof
+                <Camera className="w-4 h-4" /> After Proof
               </Button>
               <Button size="sm" variant="outline" onClick={() => onLeave(report._id)} disabled={busy}>
                 Bail
@@ -111,6 +120,7 @@ function SosCard({ report, isStudent, onJoin, onLeave, onOpenProof, busy }) {
 
 export default function WastePage() {
   const { user, meta, refreshUser } = useAuth();
+  const { t } = usePrefs();
   const toast = useToast();
   const isStudent = user.role === 'student';
 
@@ -134,6 +144,7 @@ export default function WastePage() {
   const [proofFile, setProofFile] = useState(null);
   const [proofPreview, setProofPreview] = useState(null);
   const [proofNote, setProofNote] = useState('');
+  const [qrTarget, setQrTarget] = useState(null);
 
   const loadAll = useCallback(async () => {
     try {
@@ -192,8 +203,12 @@ export default function WastePage() {
   async function handleJoin(id) {
     setBusyId(id);
     try {
-      await reportsApi.join(id);
-      toast.celebrate('Locked in! 🔒', 'Meet the squad, clear the zone, and upload the after-photo.');
+      const res = await reportsApi.join(id);
+      toast.celebrate(
+        'Locked in! Event QR Pass issued 🎫',
+        `Your Check-In Code is ${res.data?.myCheckInPass?.code || 'ready'} — show it on-site to verify attendance.`,
+      );
+      setQrTarget(res.data);
       await loadAll();
     } catch (err) {
       toast.error('Could not join squad', apiError(err));
@@ -252,6 +267,10 @@ export default function WastePage() {
 
   return (
     <div className="space-y-5">
+      <ThoughtNote id="waste-tip" emoji="🎫" title="How fair verification works">
+        Lock into any cleanup to get your signed <strong>Event Check-In QR Pass</strong>. Show it on-site so organizers verify you attended, team up with 2+ friends for <strong>+15% Squad Synergy</strong>, and upload the after-photo!
+      </ThoughtNote>
+
       {/* Header Banner */}
       <Card className="p-4 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-3.5 bg-gradient-to-r from-white via-white to-eco-soft/45">
         <div className="flex items-center gap-3.5">
@@ -261,14 +280,12 @@ export default function WastePage() {
               <Pill tone="urgent">{sosList.length} Active SOS</Pill>
               <Pill tone="eco">{glowUps.length} Glow-Ups</Pill>
             </div>
-            <h1 className="text-xl sm:text-2xl font-extrabold text-ink mt-1">Waste Spotter & Cleanups</h1>
-            <p className="text-xs text-muted mt-0.5">
-              Spot litter, lock into 60m 2x SOS bounties & drop kudos on glow-ups.
-            </p>
+            <h1 className="text-xl sm:text-2xl font-extrabold text-ink mt-1">{t('wasteTitle')}</h1>
+            <p className="text-xs text-muted mt-0.5">{t('wasteSub')}</p>
           </div>
         </div>
         <Button size="lg" onClick={() => setReportOpen(true)} className="w-full md:w-auto">
-          <Plus className="w-4 h-4" /> Spot Waste
+          <Plus className="w-4 h-4" /> {t('spotWaste')}
         </Button>
       </Card>
 
@@ -334,6 +351,7 @@ export default function WastePage() {
                       onJoin={handleJoin}
                       onLeave={handleLeave}
                       onOpenProof={setProofTarget}
+                      onOpenQr={setQrTarget}
                       busy={busyId === r._id}
                     />
                   ))}
@@ -351,10 +369,10 @@ export default function WastePage() {
                 </div>
               ) : (
                 openList.map((r) => (
-                  <Card key={r._id} hover className="overflow-hidden flex flex-col justify-between">
+                  <Card key={r._id} hover className="group overflow-hidden flex flex-col justify-between">
                     <div>
-                      <div className="relative h-44 bg-canvas">
-                        <img src={r.photo} alt={r.title} className="w-full h-full object-cover" />
+                      <div className="relative h-44 bg-canvas overflow-hidden">
+                        <img src={r.photo} alt={r.title} loading="lazy" decoding="async" className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105" />
                         <div className="absolute top-3 left-3 flex gap-1.5">
                           <Pill tone={r.priority === 'Medium' ? 'hot' : 'eco'}>{r.priority}</Pill>
                           <Pill tone="ink">{r.zone}</Pill>
@@ -374,17 +392,20 @@ export default function WastePage() {
                     </div>
 
                     {isStudent && (
-                      <div className="px-4 pb-4 flex gap-2">
+                      <div className="px-4 pb-4 flex flex-wrap gap-2">
                         {r.isInSquad ? (
                           <>
+                            <Button size="sm" variant="soft" onClick={() => setQrTarget(r)}>
+                              <QrCode className="w-3.5 h-3.5" /> QR Pass
+                            </Button>
                             <Button size="sm" onClick={() => setProofTarget(r)} className="flex-1">
-                              <Camera className="w-3.5 h-3.5" /> Submit Proof
+                              <Camera className="w-3.5 h-3.5" /> Proof
                             </Button>
                             <Button size="sm" variant="outline" onClick={() => handleLeave(r._id)}>Bail</Button>
                           </>
                         ) : (
                           <Button size="sm" variant="soft" onClick={() => handleJoin(r._id)} disabled={busyId === r._id} className="w-full">
-                            Join Cleanup Squad
+                            Join Cleanup Squad (+QR Pass)
                           </Button>
                         )}
                       </div>
@@ -598,6 +619,8 @@ export default function WastePage() {
           </div>
         </form>
       </Modal>
+      {/* Event QR Check-In Pass Modal */}
+      <QrPassModal open={Boolean(qrTarget)} onClose={() => setQrTarget(null)} report={qrTarget} user={user} />
     </div>
   );
 }

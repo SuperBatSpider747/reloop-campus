@@ -49,7 +49,8 @@ export const report = {
     mine: boolish.optional(),
   }),
   feed: z.object({ ...paging(), zone: z.enum(ZONE_IDS).optional(), branch: z.enum(BRANCH_CODES).optional() }),
-  join: z.object({ squadName: text(2, 40).optional() }),
+  join: z.object({ squadName: text(2, 44).optional(), squadId: objectId.optional() }),
+  checkin: z.object({ code: text(4, 140) }),
   proof: z.object({ note: z.string().trim().max(300).optional() }),
   verify: z.object({ approve: boolish, note: z.string().trim().max(300).optional() }),
   flag: z.object({ reason: text(4, 200), duplicateOf: objectId.optional() }),
@@ -203,4 +204,57 @@ export const admin = {
   }),
   doublePoints: z.object({ hours: int(1, 72), reason: text(3, 120).optional() }),
   settings: settingsPatch,
+  logins: z.object({
+    ...paging(100),
+    eventType: z.enum(['login_success', 'login_failed', 'register']).optional(),
+    q: z.string().trim().max(80).optional(),
+  }),
+};
+
+export const squad = {
+  create: z.object({
+    name: text(3, 44),
+    tagline: z.string().trim().max(140).optional(),
+    emblem: z.string().trim().max(12).optional(),
+    accentColor: z.string().trim().max(20).optional(),
+    homeZone: z.enum(ZONE_IDS).nullable().optional(),
+    isOpen: boolish.optional(),
+    maxMembers: int(2, 10).optional(),
+  }),
+  apply: z.object({ message: z.string().trim().max(220).optional() }),
+  review: z.object({ applicantId: objectId, approve: boolish }),
+};
+
+export const forum = {
+  list: z.object({
+    ...paging(50),
+    channel: z.enum(['general', 'squad_rally', 'eco_ideas', 'store_iso', 'shoutouts']).optional(),
+    q: z.string().trim().max(60).optional(),
+  }),
+  create: z.object({
+    title: text(3, 100),
+    body: text(4, 1000),
+    channel: z.enum(['general', 'squad_rally', 'eco_ideas', 'store_iso', 'shoutouts']).default('general'),
+    tags: z.array(text(2, 24)).max(5).optional(),
+  }),
+  reply: z.object({ body: text(1, 400) }),
+};
+
+export const support = {
+  create: z.object({
+    category: z.enum(['complaint', 'cp_dispute', 'feature_request', 'bug', 'other']).default('other'),
+    priority: z.enum(['low', 'normal', 'urgent']).default('normal'),
+    subject: text(4, 120),
+    message: text(10, 1500),
+    reference: z.string().trim().max(120).optional(),
+  }),
+  list: z.object({
+    ...paging(100),
+    status: z.enum(['open', 'in_review', 'resolved', 'closed']).optional(),
+    category: z.enum(['complaint', 'cp_dispute', 'feature_request', 'bug', 'other']).optional(),
+  }),
+  respond: z.object({
+    status: z.enum(['open', 'in_review', 'resolved', 'closed']).optional(),
+    adminReply: z.string().trim().max(1500).optional(),
+  }),
 };

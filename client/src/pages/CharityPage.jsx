@@ -15,10 +15,12 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { usePrefs } from '../context/PreferencesContext';
 import { charityApi } from '../api/endpoints';
 import { apiError } from '../api/client';
 import { useCountdown } from '../hooks/useCountdown';
 import Mascot from '../components/Mascot';
+import ThoughtNote from '../components/ThoughtNote';
 import { Button, Card, EmptyState, Pill, ProgressBar, Skeleton, timeAgo } from '../components/UI';
 
 const QUALITY_CHECKS = {
@@ -38,26 +40,26 @@ const DESKS = ['Student Union Eco Desk', 'Library Ground Floor Desk', 'Hostel Bl
 
 const STATUS_STEP = { logged: 1, verified: 2, batched: 2, handed_over: 3, rejected: 0 };
 
-function MilestoneHero({ milestone }) {
+function MilestoneHero({ milestone, t }) {
   const { formatted } = useCountdown(milestone?.doublePoints?.until);
   const active = milestone?.doublePoints?.active;
 
   return (
-    <Card className="p-6 bg-gradient-to-br from-hot-soft/75 via-white to-lime-soft/55 border-hot/25">
+    <Card className="p-5 sm:p-6 bg-gradient-to-br from-hot-soft/75 via-white to-lime-soft/55 border-hot/25">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
-          <Mascot mood={active ? 'celebrate' : 'happy'} size={68} float />
+          <Mascot mood={active ? 'celebrate' : 'happy'} size={64} float />
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <Pill tone="hot"><Gift className="w-3.5 h-3.5" /> Campus Milestone Cycle #{milestone.cycle}</Pill>
+              <Pill tone="hot"><Gift className="w-3.5 h-3.5" /> Cycle #{milestone.cycle}</Pill>
               {active && (
                 <Pill tone="eco" className="animate-pulse">
-                  <Zap className="w-3.5 h-3.5" /> 2x CP LIVE · {formatted}
+                  <Zap className="w-3.5 h-3.5" /> 2x CP · {formatted}
                 </Pill>
               )}
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-ink mt-1.5 tabular-nums">
-              {milestone.current} / {milestone.target} Kits Collected
+              {t('kitsCollected', { current: milestone.current, target: milestone.target })}
             </h1>
             <p className="text-sm text-muted mt-0.5">
               {active
@@ -81,6 +83,7 @@ function MilestoneHero({ milestone }) {
 
 export default function CharityPage() {
   const { user, meta, refreshUser } = useAuth();
+  const { t } = usePrefs();
   const toast = useToast();
   const isStudent = user.role === 'student';
 
@@ -185,18 +188,20 @@ export default function CharityPage() {
 
   return (
     <div className="space-y-5">
-      <MilestoneHero milestone={milestone} />
+      <ThoughtNote id="charity-tip" emoji="🌷" title="Together to 2x CP">
+        Every verified kit brings the whole campus closer to a 24-hour Double-Points celebration — and counts toward your +25% Weekly Circular Combo!
+      </ThoughtNote>
+
+      <MilestoneHero milestone={milestone} t={t} />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Intake Form (Students) */}
         {isStudent && (
-          <Card className="lg:col-span-5 p-6">
+          <Card className="lg:col-span-5 p-5 sm:p-6">
             <h2 className="text-base font-extrabold text-ink flex items-center gap-2">
-              <HeartHandshake className="w-5 h-5 text-eco" /> Log a Campus Donation
+              <HeartHandshake className="w-5 h-5 text-eco" /> {t('logDonationTitle')}
             </h2>
-            <p className="text-xs text-muted mt-0.5">
-              Drop clean clothes or sealed non-perishable food at the committee desk to earn CP & complete your Weekly Combo.
-            </p>
+            <p className="text-xs text-muted mt-0.5">{t('logDonationSub')}</p>
 
             <form onSubmit={handleSubmit} className="mt-5 space-y-4">
               {/* Category Toggle */}

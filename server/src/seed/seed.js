@@ -14,6 +14,9 @@ import {
   Counter,
   Notification,
   Settings,
+  LoginEvent,
+  Squad,
+  ForumPost,
 } from '../models/index.js';
 import { applyTx, recordTx } from '../services/ledger.service.js';
 import { getSettings, invalidateSettingsCache } from '../services/settings.service.js';
@@ -21,17 +24,27 @@ import { addHours, addMinutes, daysAgo, dayKey, weekKey, semesterKey } from '../
 
 const DEMO_PASSWORD = 'Password123!';
 
+const escapeXml = (str = '') =>
+  String(str)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+
 function writePlaceholderSvg(filename, { bg, accent, emoji, title, subtitle }) {
   const dir = path.join(env.uploadDir, 'seed');
   fs.mkdirSync(dir, { recursive: true });
+  const safeTitle = escapeXml(title);
+  const safeSub = escapeXml(subtitle);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="520" viewBox="0 0 800 520">
   <rect width="800" height="520" rx="28" fill="${bg}"/>
   <circle cx="690" cy="90" r="120" fill="${accent}" fill-opacity="0.14"/>
   <circle cx="110" cy="440" r="140" fill="${accent}" fill-opacity="0.10"/>
   <rect x="44" y="44" width="712" height="432" rx="22" fill="#FFFFFF" fill-opacity="0.72" stroke="${accent}" stroke-opacity="0.25" stroke-width="2"/>
-  <text x="400" y="215" font-size="96" text-anchor="middle" font-family="Segoe UI Emoji, Apple Color Emoji, sans-serif">${emoji}</text>
-  <text x="400" y="305" font-size="30" font-weight="700" fill="#111827" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif">${title}</text>
-  <text x="400" y="348" font-size="18" font-weight="500" fill="#6B7280" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif">${subtitle}</text>
+  <text x="400" y="215" font-size="96" text-anchor="middle" font-family="Segoe UI Emoji, Apple Color Emoji, Noto Color Emoji, sans-serif">${emoji}</text>
+  <text x="400" y="305" font-size="30" font-weight="700" fill="#111827" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif">${safeTitle}</text>
+  <text x="400" y="348" font-size="18" font-weight="500" fill="#6B7280" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif">${safeSub}</text>
   <rect x="305" y="388" width="190" height="34" rx="17" fill="${accent}" fill-opacity="0.16"/>
   <text x="400" y="410" font-size="13" font-weight="700" fill="${accent}" text-anchor="middle" font-family="system-ui, sans-serif">ReLoop Campus</text>
 </svg>`;
@@ -39,7 +52,7 @@ function writePlaceholderSvg(filename, { bg, accent, emoji, title, subtitle }) {
   return `/uploads/seed/${filename}`;
 }
 
-function generateSeedAssets() {
+export function generateSeedAssets() {
   return {
     wasteBefore1: writePlaceholderSvg('waste-before-1.svg', { bg: '#FEF2F2', accent: '#EF4444', emoji: '🗑️', title: 'Overflowing Canteen Bins', subtitle: 'Before · Canteen Strip' }),
     wasteAfter1: writePlaceholderSvg('waste-after-1.svg', { bg: '#DCFCE7', accent: '#16A34A', emoji: '✨', title: 'Spotless Canteen Strip', subtitle: 'After Glow-Up · 4 bags sorted' }),
@@ -78,6 +91,9 @@ export async function seedDatabase({ silent = false } = {}) {
     Counter.deleteMany({}),
     Notification.deleteMany({}),
     Settings.deleteMany({}),
+    LoginEvent.deleteMany({}),
+    Squad.deleteMany({}),
+    ForumPost.deleteMany({}),
   ]);
   invalidateSettingsCache();
   await getSettings();
@@ -336,8 +352,8 @@ export async function seedDatabase({ silent = false } = {}) {
     expiresAt: addMinutes(now, 46),
     maxSquadSize: 5,
     squad: [
-      { user: users.kabir._id, joinedAt: addMinutes(now, -12), isLeader: true },
-      { user: users.riya._id, joinedAt: addMinutes(now, -8), isLeader: false },
+      { user: users.kabir._id, joinedAt: addMinutes(now, -12), isLeader: true, checkInCode: 'RLP-K8M4Q2', checkedInAt: addMinutes(now, -5), checkedInBy: users.inchargeEce._id },
+      { user: users.riya._id, joinedAt: addMinutes(now, -8), isLeader: false, checkInCode: 'RLP-R9N2X7' },
     ],
     squadName: 'Lake Patrol',
   });
@@ -373,8 +389,8 @@ export async function seedDatabase({ silent = false } = {}) {
     status: REPORT_STATUS.PENDING,
     maxSquadSize: 8,
     squad: [
-      { user: users.arjun._id, joinedAt: addMinutes(now, -75), isLeader: true },
-      { user: users.diya._id, joinedAt: addMinutes(now, -70), isLeader: false },
+      { user: users.arjun._id, joinedAt: addMinutes(now, -75), isLeader: true, checkInCode: 'RLP-A3V9C5', checkedInAt: addMinutes(now, -45), checkedInBy: users.incharge._id },
+      { user: users.diya._id, joinedAt: addMinutes(now, -70), isLeader: false, checkInCode: 'RLP-D7P6W4', checkedInAt: addMinutes(now, -44), checkedInBy: users.incharge._id },
     ],
     squadName: 'Byte Busters',
     proofPhoto: assets.wasteAfter1,
@@ -785,6 +801,178 @@ export async function seedDatabase({ silent = false } = {}) {
     { user: users.student._id, type: 'wishlist', title: '👀 Wishlist ping: Arduino Uno Kit', body: 'Listed for 95 CP — certified Steal below category average!', refId: storeItems[2]._id, refModel: 'StoreItem' },
     { user: users.incharge._id, type: 'verification', title: '🧹 1 CSE cleanup + 1 charity drop awaiting co-sign', body: 'Open your Branch Dashboard to verify and credit CP.' },
     { user: users.admin._id, type: 'system', title: '🚩 1 flagged report awaiting moderation', body: 'CSE incharge flagged a duplicate Canteen Strip report.' },
+  ]);
+
+  // 9. Seed realistic login & security telemetry for Admin Monitoring Panel
+  const seededLogins = [
+    { u: users.student, eventType: 'login_success', ip: '192.168.1.42', device: 'Mobile', browser: 'Chrome', os: 'Android', reason: 'Authenticated via JWT', at: addMinutes(now, -18), count: 14 },
+    { u: users.diya, eventType: 'login_success', ip: '10.24.8.19', device: 'Desktop', browser: 'Chrome', os: 'Windows', reason: 'Authenticated via JWT', at: addMinutes(now, -45), count: 21 },
+    { u: users.kabir, eventType: 'login_success', ip: '10.24.12.7', device: 'Mobile', browser: 'Safari', os: 'iOS', reason: 'Authenticated via JWT', at: addHours(now, -2), count: 11 },
+    { u: users.incharge, eventType: 'login_success', ip: '10.24.2.5', device: 'Desktop', browser: 'Edge', os: 'Windows', reason: 'Authenticated via JWT', at: addHours(now, -3), count: 17 },
+    { u: users.admin, eventType: 'login_success', ip: '127.0.0.1', device: 'Desktop', browser: 'Chrome', os: 'Windows', reason: 'Authenticated via JWT', at: addHours(now, -4), count: 29 },
+    { u: users.riya, eventType: 'login_success', ip: '192.168.1.88', device: 'Mobile', browser: 'Safari', os: 'iOS', reason: 'Authenticated via JWT', at: addHours(now, -6), count: 9 },
+    { u: users.dev, eventType: 'login_success', ip: '10.24.19.33', device: 'Mobile', browser: 'Chrome', os: 'Android', reason: 'Authenticated via JWT', at: addHours(now, -11), count: 8 },
+    { u: users.ananya, eventType: 'login_success', ip: '10.24.14.91', device: 'Desktop', browser: 'Safari', os: 'macOS', reason: 'Authenticated via JWT', at: daysAgo(1), count: 12 },
+    { u: users.tanya, eventType: 'login_success', ip: '10.24.6.20', device: 'Mobile', browser: 'Chrome', os: 'Android', reason: 'Authenticated via JWT', at: daysAgo(1), count: 7 },
+    { u: users.sana, eventType: 'login_success', ip: '10.24.21.4', device: 'Tablet', browser: 'Safari', os: 'iOS', reason: 'Authenticated via JWT', at: daysAgo(2), count: 5 },
+    { u: users.ishaan, eventType: 'login_success', ip: '10.24.9.104', device: 'Desktop', browser: 'Firefox', os: 'Linux', reason: 'Authenticated via JWT', at: daysAgo(3), count: 6 },
+    { u: users.arjun, eventType: 'register', ip: '192.168.1.55', device: 'Mobile', browser: 'Chrome', os: 'Android', reason: 'New student account created', at: daysAgo(2), count: 4 },
+  ];
+
+  await LoginEvent.insertMany([
+    ...seededLogins.map((l) => ({
+      user: l.u._id,
+      email: l.u.email,
+      role: l.u.role,
+      branch: l.u.branch,
+      eventType: l.eventType,
+      reason: l.reason,
+      ip: l.ip,
+      device: l.device,
+      browser: l.browser,
+      os: l.os,
+      createdAt: l.at,
+    })),
+    { user: users.student._id, email: users.student.email, role: 'student', branch: 'CSE', eventType: 'login_failed', reason: 'Invalid password', ip: '192.168.1.42', device: 'Mobile', browser: 'Chrome', os: 'Android', createdAt: addHours(now, -5) },
+    { user: null, email: 'outsider@gmail.com', role: null, branch: null, eventType: 'login_failed', reason: 'Unknown email', ip: '203.0.113.77', device: 'Desktop', browser: 'Firefox', os: 'Linux', createdAt: addHours(now, -9) },
+    { user: users.diya._id, email: users.diya.email, role: 'student', branch: 'CSE', eventType: 'login_success', reason: 'Authenticated via JWT', ip: '10.24.8.19', device: 'Mobile', browser: 'Chrome', os: 'Android', createdAt: daysAgo(4) },
+    { user: users.kabir._id, email: users.kabir.email, role: 'student', branch: 'ECE', eventType: 'login_success', reason: 'Authenticated via JWT', ip: '10.24.12.7', device: 'Desktop', browser: 'Chrome', os: 'Windows', createdAt: daysAgo(5) },
+  ]);
+
+  await Promise.all(
+    seededLogins.map((l) =>
+      User.updateOne(
+        { _id: l.u._id },
+        {
+          $set: {
+            loginCount: l.count,
+            lastLoginAt: l.at,
+            lastSeenAt: l.at,
+            lastLoginIp: l.ip,
+            lastDevice: `${l.device} · ${l.browser} / ${l.os}`,
+          },
+        },
+      ),
+    ),
+  );
+
+  // 10. Seed Cross-Branch Cleanup Squads (encouraging teamwork & unity!)
+  await Squad.insertMany([
+    {
+      name: 'Petal Patrol',
+      tagline: 'Cross-branch morning sweeps around North Gate & Canteen Strip — all majors welcome!',
+      emblem: '🌻',
+      accentColor: '#16A34A',
+      homeZone: 'north-gate',
+      isOpen: true,
+      maxMembers: 10,
+      leader: users.diya._id,
+      members: [
+        { user: users.diya._id, role: 'leader', joinedAt: daysAgo(14) },
+        { user: users.student._id, role: 'co-lead', joinedAt: daysAgo(13) },
+        { user: users.arjun._id, role: 'member', joinedAt: daysAgo(10) },
+      ],
+      stats: { cleanups: 9, totalCp: 1380, sosClutches: 3 },
+    },
+    {
+      name: 'Lake Lotus Crew',
+      tagline: 'Protecting Lake Trail & Library Lawn with weekend coffee + cleanup walks.',
+      emblem: '🪷',
+      accentColor: '#0EA5E9',
+      homeZone: 'lake-trail',
+      isOpen: false,
+      maxMembers: 10,
+      leader: users.kabir._id,
+      members: [
+        { user: users.kabir._id, role: 'leader', joinedAt: daysAgo(12) },
+        { user: users.riya._id, role: 'member', joinedAt: daysAgo(8) },
+      ],
+      applications: [],
+      stats: { cleanups: 6, totalCp: 940, sosClutches: 2 },
+    },
+    {
+      name: 'Sunbeam Sweeps',
+      tagline: 'Fast hostel-row & sports-complex SOS responders. Zero judgment, pure teamwork.',
+      emblem: '🌿',
+      accentColor: '#F97316',
+      homeZone: 'sports-complex',
+      isOpen: true,
+      maxMembers: 10,
+      leader: users.dev._id,
+      members: [
+        { user: users.dev._id, role: 'leader', joinedAt: daysAgo(9) },
+        { user: users.sana._id, role: 'member', joinedAt: daysAgo(9) },
+        { user: users.ishaan._id, role: 'member', joinedAt: daysAgo(5) },
+      ],
+      stats: { cleanups: 5, totalCp: 720, sosClutches: 2 },
+    },
+    {
+      name: 'Bloom Builders',
+      tagline: 'Weekend eco-projects, recycling sorting & friendly charity kit packing.',
+      emblem: '🌸',
+      accentColor: '#A855F7',
+      homeZone: 'library-lawn',
+      isOpen: true,
+      maxMembers: 10,
+      leader: users.tanya._id,
+      members: [
+        { user: users.tanya._id, role: 'leader', joinedAt: daysAgo(7) },
+        { user: users.ananya._id, role: 'member', joinedAt: daysAgo(4) },
+      ],
+      stats: { cleanups: 3, totalCp: 410, sosClutches: 1 },
+    },
+  ]);
+
+  // 11. Seed Public Eco Lounge Forum Discussions
+  await ForumPost.insertMany([
+    {
+      author: users.admin._id,
+      channel: 'general',
+      title: '🌿 Welcome to the ReLoop Eco Lounge — Say Hi!',
+      body: 'Introduce yourself, rally a cross-branch cleanup squad, share sustainability ideas, or shout out a teammate who made campus brighter today. Remember: every branch wins when campus blooms!',
+      tags: ['welcome', 'community'],
+      pinned: true,
+      cheers: [users.student._id, users.diya._id, users.kabir._id, users.ananya._id, users.tanya._id],
+      replies: [
+        { author: users.diya._id, body: 'Hey everyone! Petal Patrol is doing a chill 20-min sweep near North Gate tomorrow at 8am — coffee on us afterwards ☕🌻', createdAt: addHours(now, -6) },
+        { author: users.kabir._id, body: 'Count me in from ECE! Bringing extra recyclable bags.', createdAt: addHours(now, -4) },
+      ],
+      createdAt: daysAgo(2),
+    },
+    {
+      author: users.student._id,
+      channel: 'squad_rally',
+      title: 'Need 2 more hands for Lake Trail SOS glass cleanup 🚨',
+      body: 'Grabbed gloves from the security booth — if 2 more folks lock in with our QR Check-In Pass we can clear the East bench safely in 15 mins and earn the +15% Squad Synergy + 2x SOS bonus!',
+      tags: ['sos', 'lake-trail', 'squad'],
+      cheers: [users.kabir._id, users.riya._id, users.dev._id],
+      replies: [
+        { author: users.riya._id, body: 'Already locked in! Heading over with a dustpan right now.', createdAt: addMinutes(now, -25) },
+      ],
+      createdAt: addMinutes(now, -40),
+    },
+    {
+      author: users.ananya._id,
+      channel: 'eco_ideas',
+      title: 'Idea: Reusable cup discount rack at Canteen Strip? 🪴',
+      body: 'Most plastic litter we pick up is disposable chai/coffee cups. What if we pitch a Bring-Your-Own-Tumbler shelf to the canteen committee next week?',
+      tags: ['zero-waste', 'canteen', 'idea'],
+      cheers: [users.student._id, users.diya._id, users.incharge._id, users.tanya._id],
+      replies: [
+        { author: users.incharge._id, body: 'Love this! Draft a 3-point proposal here and I will co-sign it for the student council meeting.', createdAt: addHours(now, -9) },
+      ],
+      createdAt: daysAgo(1),
+    },
+    {
+      author: users.tanya._id,
+      channel: 'shoutouts',
+      title: 'Huge shoutout to Sunbeam Sweeps & Volt Vipers 🌸',
+      body: 'Walking past Sports Complex after yesterday’s tournament and seeing it spotless honestly made my whole week. Thank you guys!',
+      tags: ['gratitude', 'shoutout'],
+      cheers: [users.dev._id, users.sana._id, users.kabir._id, users.student._id],
+      replies: [],
+      createdAt: addHours(now, -14),
+    },
   ]);
 
   log('\n🌱 ReLoop Campus database seeded!');

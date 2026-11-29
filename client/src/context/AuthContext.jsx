@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { getToken, setToken, setUnauthorizedHandler } from '../api/client';
+import { clearApiCache, getToken, setToken, setUnauthorizedHandler } from '../api/client';
 import { authApi, metaApi, notificationsApi } from '../api/endpoints';
 
 const AuthContext = createContext(null);
@@ -12,6 +12,7 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true);
 
   const logout = useCallback(() => {
+    clearApiCache();
     setToken(null);
     setUser(null);
     setNotifications([]);
@@ -80,6 +81,7 @@ export function AuthProvider({ children }) {
 
   const login = useCallback(
     async (email, password) => {
+      clearApiCache();
       const res = await authApi.login({ email, password });
       setToken(res.data.token);
       setUser(res.data.user);
@@ -92,6 +94,7 @@ export function AuthProvider({ children }) {
 
   const register = useCallback(
     async (payload) => {
+      clearApiCache();
       const res = await authApi.register(payload);
       setToken(res.data.token);
       setUser(res.data.user);

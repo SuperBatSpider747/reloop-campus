@@ -2,9 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { Award, Building2, Crown, Flame, MapPin, Shield, Siren, Trophy, Users } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { usePrefs } from '../context/PreferencesContext';
 import { leaderboardApi } from '../api/endpoints';
 import { apiError } from '../api/client';
 import { AvatarSticker, Card, Pill, Skeleton } from '../components/UI';
+import ThoughtNote from '../components/ThoughtNote';
 
 const PERIODS = [
   { id: 'week', label: 'This Week' },
@@ -13,16 +15,40 @@ const PERIODS = [
   { id: 'all', label: 'All Time' },
 ];
 
-function TurfMapSvg({ zones, selectedId, onSelect }) {
+function TurfMapSvg({ zones, selectedId, onSelect, isDark }) {
   return (
-    <div className="relative w-full rounded-2xl bg-gradient-to-br from-[#F1F8F3] via-canvas to-[#F7FAE8] border border-line p-3 overflow-hidden">
+    <div
+      className={`relative w-full rounded-2xl border border-line p-3 overflow-hidden ${
+        isDark ? 'bg-gradient-to-br from-[#0F1B15] via-[#131C17] to-[#162417]' : 'bg-gradient-to-br from-[#F1F8F3] via-canvas to-[#F7FAE8]'
+      }`}
+    >
       <svg viewBox="0 0 640 380" className="w-full h-auto select-none" role="img" aria-label="Campus Perimeter Turf Map">
         {/* Soft campus perimeter track */}
-        <rect x="40" y="28" width="560" height="324" rx="56" fill="#FFFFFF" fillOpacity="0.82" stroke="#D1D5DB" strokeWidth="2.5" strokeDasharray="8 6" />
+        <rect
+          x="40"
+          y="28"
+          width="560"
+          height="324"
+          rx="56"
+          fill={isDark ? '#18241D' : '#FFFFFF'}
+          fillOpacity={isDark ? '0.9' : '0.82'}
+          stroke={isDark ? '#2D4136' : '#D1D5DB'}
+          strokeWidth="2.5"
+          strokeDasharray="8 6"
+        />
         {/* Inner quad paths */}
-        <path d="M120 190 H520 M320 60 V320" stroke="#E5E7EB" strokeWidth="2" />
-        <circle cx="320" cy="190" r="52" fill="#ECFCCB" fillOpacity="0.55" stroke="#84CC16" strokeWidth="1.5" strokeDasharray="4 4" />
-        <text x="320" y="252" textAnchor="middle" fontSize="10" fontWeight="700" fill="#6B7280" letterSpacing="1.5">
+        <path d="M120 190 H520 M320 60 V320" stroke={isDark ? '#26372E' : '#E5E7EB'} strokeWidth="2" />
+        <circle
+          cx="320"
+          cy="190"
+          r="52"
+          fill={isDark ? '#1B3117' : '#ECFCCB'}
+          fillOpacity="0.55"
+          stroke="#84CC16"
+          strokeWidth="1.5"
+          strokeDasharray="4 4"
+        />
+        <text x="320" y="252" textAnchor="middle" fontSize="10" fontWeight="700" fill={isDark ? '#8FA398' : '#6B7280'} letterSpacing="1.5">
           CAMPUS PERIMETER TURF
         </text>
 
@@ -110,6 +136,7 @@ function Podium({ entries, type }) {
 
 export default function LeaderboardPage() {
   const { user } = useAuth();
+  const { t, isDark } = usePrefs();
   const toast = useToast();
 
   const [period, setPeriod] = useState('semester');
@@ -156,18 +183,25 @@ export default function LeaderboardPage() {
 
   return (
     <div className="space-y-5">
+      <ThoughtNote id="turf-tip" emoji="🌿" title="Friendly campus celebration">
+        Every branch helps keep our shared campus blooming — toggle between Total Impact, Per-Capita Fairness, and Cross-Branch Squads, or tap any sector pill below the map!
+      </ThoughtNote>
+
       {/* Header + Period Selector */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold text-ink flex items-center gap-2">
-            <Trophy className="w-6 h-6 text-eco" /> Branch Turf Wars & Leaderboards
+            <Trophy className="w-6 h-6 text-eco" /> {t('leaderboardTitle')}
           </h1>
-          <p className="text-xs text-muted mt-0.5">
-            Claim campus perimeter zones for your branch & climb the podium to flex unlockable aura titles.
-          </p>
+          <p className="text-xs text-muted mt-0.5">{t('leaderboardSub')}</p>
         </div>
         <div className="flex p-1 rounded-2xl bg-white border border-line w-fit">
-          {PERIODS.map((p) => (
+          {[
+            { id: 'week', label: t('periodWeek') },
+            { id: 'month', label: t('periodMonth') },
+            { id: 'semester', label: t('periodSemester') },
+            { id: 'all', label: t('periodAll') },
+          ].map((p) => (
             <button
               key={p.id}
               type="button"
@@ -209,10 +243,10 @@ export default function LeaderboardPage() {
                 </div>
               </div>
 
-              <TurfMapSvg zones={turf.zones} selectedId={selectedZone?.id} onSelect={setSelectedZone} />
+              <TurfMapSvg zones={turf.zones} selectedId={selectedZone?.id} onSelect={setSelectedZone} isDark={isDark} />
 
-              {/* Thumb-friendly Zone Picker Pills for Phones */}
-              <div className="flex gap-1.5 overflow-x-auto no-scrollbar pt-1">
+              {/* All 8 Perimeter Zones — Wrapped cleanly so every turf name is visible without clipping */}
+              <div className="flex flex-wrap gap-2 pt-1.5">
                 {turf.zones.map((z) => {
                   const active = selectedZone?.id === z.id;
                   return (
@@ -220,14 +254,14 @@ export default function LeaderboardPage() {
                       key={z.id}
                       type="button"
                       onClick={() => setSelectedZone(z)}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border whitespace-nowrap shrink-0 cursor-pointer transition-all ${
-                        active ? 'bg-ink text-white border-ink' : 'bg-canvas text-ink border-line'
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border whitespace-nowrap cursor-pointer transition-all ${
+                        active ? 'bg-ink text-white border-ink shadow-xs' : 'bg-canvas text-ink border-line hover:border-eco/45'
                       }`}
                     >
                       <span>{z.emoji}</span>
                       <span>{z.name}</span>
                       {z.owner && (
-                        <span className="px-1.5 py-0.2 rounded-full text-[10px] text-white" style={{ backgroundColor: z.owner.color }}>
+                        <span className="px-1.5 py-0.5 rounded-full text-[10px] leading-none text-white" style={{ backgroundColor: z.owner.color }}>
                           {z.owner.code}
                         </span>
                       )}

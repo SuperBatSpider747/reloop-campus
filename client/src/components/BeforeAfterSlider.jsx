@@ -37,11 +37,11 @@ export default function BeforeAfterSlider({ beforeSrc, afterSrc, beforeLabel = '
     <div className="space-y-2">
       <div className="relative w-full aspect-[4/3] sm:aspect-[16/10] rounded-xl overflow-hidden bg-gray-100 border border-line select-none touch-none">
         {/* After (full underneath) */}
-        <img src={afterSrc} alt={afterLabel} className="absolute inset-0 w-full h-full object-cover" />
+        <img src={afterSrc} alt={afterLabel} loading="lazy" decoding="async" className="absolute inset-0 w-full h-full object-cover" />
 
         {/* Before (clipped from left) */}
         <div className="absolute inset-0 overflow-hidden" style={{ clipPath: `inset(0 ${100 - pos}% 0 0)` }}>
-          <img src={beforeSrc} alt={beforeLabel} className="w-full h-full object-cover" />
+          <img src={beforeSrc} alt={beforeLabel} loading="lazy" decoding="async" className="w-full h-full object-cover" />
         </div>
 
         {/* Labels */}

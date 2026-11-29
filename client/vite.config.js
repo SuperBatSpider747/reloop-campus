@@ -11,4 +11,15 @@ export default defineConfig({
       '/uploads': 'http://localhost:5000',
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'react-vendor': ['react', 'react-dom', 'react-router-dom'],
+          icons: ['lucide-react'],
+          http: ['axios'],
+        },
+      },
+    },
+  },
 });

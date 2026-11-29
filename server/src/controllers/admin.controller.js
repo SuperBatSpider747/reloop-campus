@@ -1,13 +1,16 @@
+import mongoose from 'mongoose';
 import User from '../models/User.js';
 import WasteReport from '../models/WasteReport.js';
 import StoreItem from '../models/StoreItem.js';
 import CharityDrop from '../models/CharityDrop.js';
 import PointTransaction from '../models/PointTransaction.js';
 import Settings from '../models/Settings.js';
+import LoginEvent from '../models/LoginEvent.js';
 import { ROLES, REPORT_STATUS, ITEM_STATUS, TX } from '../config/constants.js';
 import { AppError, assert } from '../utils/AppError.js';
 import { send, pageMeta, skipFor, escapeRegex, sameId } from '../utils/http.js';
-import { addHours } from '../utils/time.js';
+import { addHours, daysAgo, dayKey } from '../utils/time.js';
+import { getLiveMetrics } from '../middleware/metrics.js';
 import { applyTx } from '../services/ledger.service.js';
 import { getSettings, updateSettings as saveSettings, setDoublePoints, isDoublePointsActive } from '../services/settings.service.js';
 import { notify, notifyRole } from '../services/notification.service.js';
@@ -165,4 +168,125 @@ export async function flaggedReports(_req, res) {
     .sort({ 'flag.at': -1 })
     .populate([{ path: 'reporter', select: 'name branch' }, { path: 'flag.flaggedBy', select: 'name role branch' }, { path: 'flag.duplicateOf', select: 'title status zone' }]);
   send(res, reports);
+}
+
+/** Full Admin Website Monitoring & User Login Telemetry Panel */
+export async function monitoring(_req, res) {
+  const since24h = daysAgo(1);
+  const since7d = daysAgo(7);
+  const live = getLiveMetrics();
+
+  const [
+    totalUsers,
+    suspendedUsers,
+    activeUsers24h,
+    activeUsers7d,
+    newSignups7d,
+    logins24h,
+    logins7d,
+    failed24h,
+    failed7d,
+    deviceRows,
+    browserRows,
+    recentLogins,
+    userDirectory,
+    loginDays,
+    reportDays,
+    storeDays,
+    charityDays,
+  ] = await Promise.all([
+    User.countDocuments({}),
+    User.countDocuments({ isActive: false }),
+    User.countDocuments({ lastLoginAt: { $gte: since24h } }),
+    User.countDocuments({ lastLoginAt: { $gte: since7d } }),
+    User.countDocuments({ createdAt: { $gte: since7d } }),
+    LoginEvent.countDocuments({ eventType: 'login_success', createdAt: { $gte: since24h } }),
+    LoginEvent.countDocuments({ eventType: 'login_success', createdAt: { $gte: since7d } }),
+    LoginEvent.countDocuments({ eventType: 'login_failed', createdAt: { $gte: since24h } }),
+    LoginEvent.countDocuments({ eventType: 'login_failed', createdAt: { $gte: since7d } }),
+    LoginEvent.aggregate([{ $match: { createdAt: { $gte: since7d } } }, { $group: { _id: '$device', count: { $sum: 1 } } }, { $sort: { count: -1 } }]),
+    LoginEvent.aggregate([{ $match: { createdAt: { $gte: since7d } } }, { $group: { _id: '$browser', count: { $sum: 1 } } }, { $sort: { count: -1 } }]),
+    LoginEvent.find().sort({ createdAt: -1 }).limit(40).populate('user', 'name role branch isActive').lean(),
+    User.find()
+      .select('name email role branch isActive cpBalance acpEarned lifetimeCp streak stats loginCount lastLoginAt lastSeenAt lastLoginIp lastDevice createdAt')
+      .sort({ lastLoginAt: -1, createdAt: -1 })
+      .limit(100)
+      .lean(),
+    LoginEvent.aggregate([
+      { $match: { eventType: { $in: ['login_success', 'register'] }, createdAt: { $gte: since7d } } },
+      { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } }, count: { $sum: 1 } } },
+    ]),
+    WasteReport.aggregate([
+      { $match: { createdAt: { $gte: since7d } } },
+      { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } }, count: { $sum: 1 } } },
+    ]),
+    StoreItem.aggregate([
+      { $match: { createdAt: { $gte: since7d } } },
+      { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } }, count: { $sum: 1 } } },
+    ]),
+    CharityDrop.aggregate([
+      { $match: { createdAt: { $gte: since7d } } },
+      { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } }, count: { $sum: 1 } } },
+    ]),
+  ]);
+
+  // Build dense 7-day trend array
+  const toMap = (rows) => new Map(rows.map((r) => [r._id, r.count]));
+  const lMap = toMap(loginDays);
+  const rMap = toMap(reportDays);
+  const sMap = toMap(storeDays);
+  const cMap = toMap(charityDays);
+  const activity7d = Array.from({ length: 7 }, (_, i) => {
+    const d = daysAgo(6 - i);
+    const key = dayKey(d);
+    return {
+      day: key,
+      label: key.slice(5),
+      logins: lMap.get(key) ?? 0,
+      reports: rMap.get(key) ?? 0,
+      store: sMap.get(key) ?? 0,
+      charity: cMap.get(key) ?? 0,
+    };
+  });
+
+  send(res, {
+    system: {
+      ...live,
+      dbName: mongoose.connection.name,
+      dbHost: mongoose.connection.host,
+      dbState: ['disconnected', 'connected', 'connecting', 'disconnecting'][mongoose.connection.readyState] || 'unknown',
+    },
+    auth: {
+      totalUsers,
+      suspendedUsers,
+      activeUsers24h,
+      activeUsers7d,
+      newSignups7d,
+      logins24h,
+      logins7d,
+      failed24h,
+      failed7d,
+      onlineCount: live.onlineNow.length,
+    },
+    deviceBreakdown: deviceRows.map((d) => ({ label: d._id || 'Unknown', count: d.count })),
+    browserBreakdown: browserRows.map((b) => ({ label: b._id || 'Other', count: b.count })),
+    activity7d,
+    recentLogins,
+    userDirectory,
+  });
+}
+
+export async function loginLogs(req, res) {
+  const { page, limit, eventType, q } = req.query;
+  const filter = {};
+  if (eventType) filter.eventType = eventType;
+  if (q) {
+    const rx = { $regex: escapeRegex(q), $options: 'i' };
+    filter.$or = [{ email: rx }, { ip: rx }, { browser: rx }, { os: rx }];
+  }
+  const [items, total] = await Promise.all([
+    LoginEvent.find(filter).sort({ createdAt: -1 }).skip(skipFor(page, limit)).limit(limit).populate('user', 'name role branch isActive').lean(),
+    LoginEvent.countDocuments(filter),
+  ]);
+  send(res, items, 200, pageMeta(page, limit, total));
 }

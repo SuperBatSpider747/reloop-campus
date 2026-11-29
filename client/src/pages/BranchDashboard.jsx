@@ -6,6 +6,8 @@ import {
   Flag,
   Gift,
   MapPin,
+  QrCode,
+  ShieldCheck,
   Siren,
   Sparkles,
   Trophy,
@@ -14,13 +16,16 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { usePrefs } from '../context/PreferencesContext';
 import { branchApi, charityApi, leaderboardApi, reportsApi } from '../api/endpoints';
 import { apiError } from '../api/client';
 import BeforeAfterSlider from '../components/BeforeAfterSlider';
+import ThoughtNote from '../components/ThoughtNote';
 import { AvatarSticker, Button, Card, EmptyState, Modal, Pill, Skeleton, timeAgo } from '../components/UI';
 
 export default function BranchDashboard() {
   const { user, meta } = useAuth();
+  const { t } = usePrefs();
   const toast = useToast();
 
   const isAdmin = user.role === 'admin';
@@ -34,6 +39,7 @@ export default function BranchDashboard() {
   const [sosModalOpen, setSosModalOpen] = useState(false);
   const [flagTarget, setFlagTarget] = useState(null);
   const [flagReason, setFlagReason] = useState('');
+  const [qrCodes, setQrCodes] = useState({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -59,6 +65,23 @@ export default function BranchDashboard() {
   useEffect(() => {
     load();
   }, [load]);
+
+  async function handleQrCheckIn(e, reportId) {
+    e.preventDefault();
+    const code = (qrCodes[reportId] || '').trim();
+    if (!code) return;
+    setBusyId(`qr-${reportId}`);
+    try {
+      await reportsApi.checkIn(reportId, code);
+      toast.celebrate('Volunteer QR Check-In verified! 🎫', 'Physical on-site attendance is now stamped on this report.');
+      setQrCodes((p) => ({ ...p, [reportId]: '' }));
+      await load();
+    } catch (err) {
+      toast.error('QR check-in failed', apiError(err));
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   async function verifyCleanup(reportId, approve) {
     setBusyId(reportId);
@@ -151,6 +174,10 @@ export default function BranchDashboard() {
 
   return (
     <div className="space-y-5">
+      <ThoughtNote id="branch-fairness" emoji="⚖️" title="Formula-locked fairness">
+        Incharges cannot enter custom CP amounts — approving strictly triggers the server’s campus formula and logs your co-sign in the Admin’s immutable HMAC audit ledger. Ask volunteers for their <strong>RLP-XXXXXX</strong> QR Pass to confirm on-site presence!
+      </ThoughtNote>
+
       {/* Branch Summary Header */}
       <Card className="p-4 sm:p-6 bg-gradient-to-r from-white via-white to-hot-soft/40">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3.5">
@@ -163,7 +190,7 @@ export default function BranchDashboard() {
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-lg sm:text-2xl font-extrabold text-ink">{data.branch?.name} Console</h1>
+                <h1 className="text-lg sm:text-2xl font-extrabold text-ink">{data.branch?.name} {t('branchConsole')}</h1>
                 {isAdmin && (
                   <select
                     value={selectedBranch}
@@ -176,14 +203,12 @@ export default function BranchDashboard() {
                   </select>
                 )}
               </div>
-              <p className="text-xs text-muted mt-0.5">
-                Co-sign cleanups & charity kits, guard branch turf, and trigger urgent SOS calls.
-              </p>
+              <p className="text-xs text-muted mt-0.5">{t('branchSub')}</p>
             </div>
           </div>
 
           <Button variant="urgent" onClick={() => setSosModalOpen(true)} className="w-full md:w-auto">
-            <Siren className="w-4 h-4" /> Trigger Branch SOS
+            <Siren className="w-4 h-4" /> {t('triggerSos')}
           </Button>
         </div>
 
@@ -257,6 +282,29 @@ export default function BranchDashboard() {
                     <span className="font-bold">Squad note:</span> {rep.proofNote}
                   </p>
                 )}
+
+                {/* QR Attendance Check-In Verifier + Anti-Bias Badge */}
+                <div className="p-3 rounded-2xl bg-eco-soft/35 border border-eco/20 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 flex-wrap text-[11px]">
+                    <span className="font-extrabold text-eco-dark inline-flex items-center gap-1">
+                      <ShieldCheck className="w-3.5 h-3.5" /> Formula-Locked CP · Audited Co-Sign
+                    </span>
+                    <Pill tone="eco" className="!text-[10px]">
+                      <QrCode className="w-3 h-3" /> {rep.squad.filter((m) => m.checkedInAt).length}/{rep.squad.length} QR Verified On-Site
+                    </Pill>
+                  </div>
+                  <form onSubmit={(e) => handleQrCheckIn(e, rep._id)} className="flex gap-2">
+                    <input
+                      value={qrCodes[rep._id] || ''}
+                      onChange={(e) => setQrCodes((p) => ({ ...p, [rep._id]: e.target.value }))}
+                      placeholder="Scan or enter volunteer QR code (e.g. RLP-A3V9C5)"
+                      className="flex-1 px-3 py-1.5 rounded-xl border border-line bg-white text-xs font-mono uppercase"
+                    />
+                    <Button size="sm" variant="soft" type="submit" disabled={busyId === `qr-${rep._id}`}>
+                      Verify QR
+                    </Button>
+                  </form>
+                </div>
 
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <Button
@@ -333,18 +381,36 @@ export default function BranchDashboard() {
 
           {/* Branch Weekly Activity & Top Members */}
           <Card className="p-5 space-y-4">
-            <h3 className="text-sm font-extrabold text-ink flex items-center gap-2">
-              <Building2 className="w-4 h-4 text-eco" /> Branch Momentum
-            </h3>
-            {data.weeklyTrend?.length > 0 && (
-              <div className="flex items-end gap-2 h-24 pt-2">
-                {data.weeklyTrend.map((w) => (
-                  <div key={w.week} className="flex-1 flex flex-col items-center gap-1">
-                    <div className="w-full rounded-t-lg bg-eco/85 transition-all" style={{ height: `${Math.max(12, Math.round((w.cp / maxTrend) * 72))}px` }} />
-                    <span className="text-[10px] text-muted tabular-nums">{w.week.slice(-3)}</span>
-                  </div>
-                ))}
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-extrabold text-ink flex items-center gap-2">
+                  <Building2 className="w-4 h-4 text-eco" /> Branch Weekly CP
+                </h3>
+                <p className="text-[11px] text-muted">Total verified CP earned by {data.branch?.code} students per week</p>
               </div>
+              <Pill tone="eco" className="!text-[10px]">Last 8 wks</Pill>
+            </div>
+            {data.weeklyTrend?.length > 0 ? (
+              <div className="flex items-end justify-center gap-4 h-28 pt-2 px-2 rounded-2xl bg-canvas border border-line">
+                {data.weeklyTrend.map((w) => {
+                  const wkNum = w.week?.split('-W')[1] || w.week;
+                  return (
+                    <div key={w.week} className="flex flex-col items-center gap-1 min-w-[52px]">
+                      <span className="text-[10px] font-extrabold text-eco tabular-nums">{w.cp} CP</span>
+                      <div
+                        title={`Week ${wkNum}: ${w.cp} CP (${w.actions} actions)`}
+                        className="w-9 rounded-t-xl bg-gradient-to-t from-eco to-lime transition-all shadow-xs"
+                        style={{ height: `${Math.max(16, Math.round((w.cp / maxTrend) * 64))}px` }}
+                      />
+                      <span className="text-[10px] font-bold text-muted tabular-nums">Week {wkNum}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="text-xs text-muted text-center py-4 bg-canvas rounded-xl border border-line">
+                No weekly CP logged yet — verify a cleanup to kickstart the chart!
+              </p>
             )}
             <div className="pt-2 border-t border-line space-y-2">
               <p className="text-[11px] font-bold uppercase tracking-wider text-muted">Top 30d Contributors</p>

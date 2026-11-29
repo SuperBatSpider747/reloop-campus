@@ -1,9 +1,11 @@
 import WasteReport from '../models/WasteReport.js';
 import User from '../models/User.js';
+import Squad from '../models/Squad.js';
 import { ROLES, REPORT_STATUS, ACTIVE_REPORT_STATUSES, PRIORITY_KEY, KUDOS, TX, zoneName } from '../config/constants.js';
 import { AppError, assert } from '../utils/AppError.js';
 import { send, pageMeta, skipFor, isStaff, sameId } from '../utils/http.js';
 import { addMinutes } from '../utils/time.js';
+import { generateCheckInCode, buildQrPayload, verifyQrPayload } from '../utils/qr.js';
 import { fileUrl } from '../middleware/upload.js';
 import { assertBranchAuthority } from '../middleware/auth.js';
 import { getSettings } from '../services/settings.service.js';
@@ -21,7 +23,22 @@ function shape(doc, viewerId) {
   const reactions = r.reactions ?? [];
   r.reactionCounts = Object.fromEntries(KUDOS.map((k) => [k, reactions.filter((x) => x.type === k).length]));
   r.myReactions = viewerId ? reactions.filter((x) => sameId(x.user, viewerId)).map((x) => x.type) : [];
-  r.isInSquad = viewerId ? (r.squad ?? []).some((m) => sameId(m.user, viewerId)) : false;
+  const myEntry = viewerId ? (r.squad ?? []).find((m) => sameId(m.user, viewerId)) : null;
+  r.isInSquad = Boolean(myEntry);
+  r.myCheckInPass = myEntry?.checkInCode
+    ? {
+        code: myEntry.checkInCode,
+        qrPayload: buildQrPayload(r._id, viewerId, myEntry.checkInCode),
+        checkedInAt: myEntry.checkedInAt ?? null,
+      }
+    : null;
+  r.checkedInCount = (r.squad ?? []).filter((m) => Boolean(m.checkedInAt)).length;
+  // Hide other students' secret check-in codes from non-owners
+  r.squad = (r.squad ?? []).map((m) => {
+    const isMe = viewerId && sameId(m.user, viewerId);
+    const { checkInCode, ...safe } = m;
+    return isMe ? { ...safe, checkInCode } : safe;
+  });
   delete r.reactions;
   return r;
 }
@@ -123,15 +140,24 @@ export async function getReport(req, res) {
 export async function joinSquad(req, res) {
   const s = await getSettings();
   const uid = req.user._id;
-  const report = await loadReport(req.params.id, 'status isSos expiresAt maxSquadSize squad');
+  const report = await loadReport(req.params.id, 'status isSos expiresAt maxSquadSize squad squadRef');
   assert(ACTIVE_REPORT_STATUSES.includes(report.status), 'This cleanup is not taking volunteers right now', 409);
   assert(!report.squad.some((m) => sameId(m.user, uid)), 'You are already locked in 🔒', 409);
 
+  // If student selected a registered Cleanup Squad (or belongs to one), link it so team cleanups elevate the squad!
+  let squadDoc = null;
+  if (req.body.squadId) {
+    squadDoc = await Squad.findOne({ _id: req.body.squadId, 'members.user': uid }).select('name');
+  } else {
+    squadDoc = await Squad.findOne({ 'members.user': uid }).sort({ 'stats.totalCp': -1 }).select('name');
+  }
+
+  const checkInCode = generateCheckInCode();
   const live = report.isSos && report.expiresAt > new Date();
   const cap = live ? report.maxSquadSize : Math.max(report.maxSquadSize, s.squadMaxSize);
   const updated = await WasteReport.findOneAndUpdate(
     { _id: report._id, status: { $in: ACTIVE_REPORT_STATUSES }, 'squad.user': { $ne: uid }, [`squad.${cap - 1}`]: { $exists: false } },
-    { $push: { squad: { user: uid, joinedAt: new Date(), isLeader: false } }, $set: { status: REPORT_STATUS.IN_PROGRESS, maxSquadSize: cap } },
+    { $push: { squad: { user: uid, joinedAt: new Date(), isLeader: false, checkInCode } }, $set: { status: REPORT_STATUS.IN_PROGRESS, maxSquadSize: cap } },
     { new: true },
   );
   if (!updated) throw new AppError(live ? 'SOS squad is full — the clutch slots got sniped ⚡' : 'Squad is full', 409);
@@ -139,11 +165,45 @@ export async function joinSquad(req, res) {
   if (sameId(updated.squad[0].user, uid) && !updated.squad.some((m) => m.isLeader)) {
     await WasteReport.updateOne(
       { _id: report._id, 'squad.0.user': uid },
-      { $set: { 'squad.0.isLeader': true, squadName: req.body.squadName || `${req.user.name.split(' ')[0]}'s Squad` } },
+      {
+        $set: {
+          'squad.0.isLeader': true,
+          squadName: squadDoc?.name || req.body.squadName || `${req.user.name.split(' ')[0]}'s Crew`,
+          ...(squadDoc ? { squadRef: squadDoc._id } : {}),
+        },
+      },
     );
+  } else if (squadDoc && !updated.squadRef) {
+    await WasteReport.updateOne({ _id: report._id }, { $set: { squadRef: squadDoc._id, squadName: squadDoc.name } });
   }
   const fresh = await WasteReport.findById(report._id).populate(POPULATE);
   send(res, shape(fresh, uid));
+}
+
+/** Organizer / Branch Incharge scans or enters a volunteer's QR Check-In Pass on-site to verify physical presence. */
+export async function checkInVolunteer(req, res) {
+  const { code } = req.body;
+  const report = await loadReport(req.params.id);
+  assert([REPORT_STATUS.IN_PROGRESS, REPORT_STATUS.PENDING].includes(report.status), 'Check-in is only open for active or pending cleanups', 409);
+  assertBranchAuthority(req.user, [report.branch, report.resolvedByBranch]);
+
+  const member = report.squad.find((m) => verifyQrPayload(code, report._id, m.user, m.checkInCode));
+  assert(member, 'Invalid QR / check-in code — ask the student to open their Event QR Pass', 400);
+
+  if (!member.checkedInAt) {
+    member.checkedInAt = new Date();
+    member.checkedInBy = req.user._id;
+    await report.save();
+    await notify([member.user], {
+      type: 'verification',
+      title: '✅ On-site QR Check-In confirmed!',
+      body: `Verified on-site for "${report.title}". Your attendance proof is locked in.`,
+      refId: report._id,
+      refModel: 'WasteReport',
+    });
+  }
+  const fresh = await WasteReport.findById(report._id).populate(POPULATE);
+  send(res, { checkedInUserId: member.user, report: shape(fresh, req.user._id) });
 }
 
 export async function leaveSquad(req, res) {
@@ -206,6 +266,7 @@ export async function verifyCleanup(req, res) {
   assert(report.status === REPORT_STATUS.PENDING, 'Nothing to verify here', 409);
   assertBranchAuthority(req.user, [report.branch, report.resolvedByBranch]);
   assert(!report.squad.some((m) => sameId(m.user, req.user._id)), "You can't verify your own cleanup 🙃", 403);
+  assert(!sameId(report.reporter, req.user._id) || req.user.role === ROLES.ADMIN, "Anti-bias guard: you can't verify a report you created yourself 🛡️", 403);
 
   const squadIds = report.squad.map((m) => m.user);
   if (!approve) {
@@ -233,7 +294,11 @@ export async function verifyCleanup(req, res) {
   const s = await getSettings();
   const base = s.cp.cleanupBase[PRIORITY_KEY[report.priority]];
   const sosClutch = report.isSos && report.completedBeforeExpiry;
-  const extra = sosClutch ? [{ label: 'Nick-of-Time SOS', factor: s.cp.sosMultiplier }] : [];
+  const teamSynergy = report.squad.length >= 2;
+  const extra = [
+    ...(sosClutch ? [{ label: 'Nick-of-Time SOS', factor: s.cp.sosMultiplier }] : []),
+    ...(teamSynergy ? [{ label: 'Squad Teamwork Boost', factor: 1.15 }] : []),
+  ];
   const squad = report.squad.map((m) => m.toObject());
   let total = 0;
 
@@ -242,7 +307,7 @@ export async function verifyCleanup(req, res) {
       type: TX.CLEANUP_REWARD,
       refId: report._id,
       refModel: 'WasteReport',
-      note: `${sosClutch ? 'SOS clutch' : 'Cleanup'}: ${report.title}`,
+      note: `${sosClutch ? 'SOS clutch' : teamSynergy ? 'Squad cleanup' : 'Cleanup'}: ${report.title}`,
       createdBy: req.user._id,
       extraMultipliers: extra,
     });
@@ -252,6 +317,14 @@ export async function verifyCleanup(req, res) {
     if (sosClutch) await awardBadge(member.user, 'first_responder');
     await markComboActivity(member.user, 'cleanup');
     await checkMilestoneBadges(member.user);
+  }
+
+  // Elevate registered Cleanup Squads when their team cleans together!
+  if (report.squadRef) {
+    await Squad.updateOne(
+      { _id: report.squadRef },
+      { $inc: { 'stats.cleanups': 1, 'stats.totalCp': total, ...(sosClutch ? { 'stats.sosClutches': 1 } : {}) } },
+    );
   }
 
   const reporter = await User.findById(report.reporter).select('role').lean();

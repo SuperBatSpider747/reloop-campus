@@ -27,6 +27,29 @@
   --shadow-pop: 0 14px 30px -14px rgb(22 163 74 / 0.35);
 }
 
+/* Compatible Dark Mode Theme Tokens */
+html.dark {
+  color-scheme: dark;
+  --color-canvas: #0B110E;
+  --color-card: #131C17;
+  --color-line: #233129;
+  --color-ink: #F2F7F4;
+  --color-muted: #98A89F;
+
+  --color-eco: #22C55E;
+  --color-eco-dark: #4ADE80;
+  --color-eco-soft: #122B1D;
+  --color-lime: #A3E635;
+  --color-lime-soft: #1B2C12;
+  --color-hot: #FB923C;
+  --color-hot-soft: #2E1A0E;
+  --color-urgent: #F87171;
+  --color-urgent-soft: #311417;
+
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.35), 0 10px 28px -14px rgb(0 0 0 / 0.65);
+  --shadow-pop: 0 14px 30px -14px rgb(34 197 94 / 0.4);
+}
+
 @layer base {
   html {
     -webkit-tap-highlight-color: transparent;
@@ -39,6 +62,10 @@
     color: var(--color-ink);
     font-family: var(--font-sans);
     overflow-x: hidden;
+    transition: background-color 0.2s ease, color 0.2s ease;
+  }
+  html.dark body {
+    background-image: radial-gradient(rgb(163 230 53 / 0.06) 1px, transparent 1px);
   }
   /* Prevent iOS Safari auto-zoom when focusing form fields on mobile */
   @media (max-width: 640px) {
@@ -48,6 +75,74 @@
       font-size: 16px !important;
     }
   }
+}
+
+/* Harmonize white/light utility surfaces & inverted pills in Dark Mode */
+html.dark .bg-white,
+html.dark .bg-white\/95,
+html.dark .bg-white\/90,
+html.dark .bg-white\/80,
+html.dark .bg-white\/70 {
+  background-color: var(--color-card);
+}
+html.dark .from-white {
+  --tw-gradient-from: var(--color-card);
+}
+html.dark .via-white {
+  --tw-gradient-via: var(--color-card);
+}
+html.dark .to-white {
+  --tw-gradient-to: var(--color-card);
+}
+html.dark .bg-gray-100,
+html.dark .bg-gray-50 {
+  background-color: #1A251F;
+}
+html.dark .bg-gray-200,
+html.dark .bg-gray-200\/70 {
+  background-color: #24332B;
+}
+html.dark .text-gray-700 {
+  color: #D4E0D9;
+}
+html.dark .border-gray-200,
+html.dark .border-gray-300 {
+  border-color: var(--color-line);
+}
+html.dark .bg-lime-soft {
+  color: #BEF264;
+}
+html.dark .bg-hot-soft {
+  color: #FDBA74;
+}
+html.dark .bg-urgent-soft {
+  color: #FCA5A5;
+}
+html.dark .bg-purple-50 {
+  background-color: #261736;
+  color: #D8B4FE;
+  border-color: #4C1D95;
+}
+html.dark .bg-sky-50 {
+  background-color: #102636;
+  color: #7DD3FC;
+  border-color: #0369A1;
+}
+/* Active ink pills & buttons invert crisply in dark mode */
+html.dark .bg-ink:not(.keep-dark) {
+  background-color: #EBF4EE;
+  color: #0B110E;
+  border-color: #EBF4EE;
+}
+html.dark .keep-dark {
+  color: #FFFFFF;
+}
+html.dark .keep-dark .bg-white\/10 {
+  background-color: rgb(255 255 255 / 0.08);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -62,28 +157,9 @@
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
 
-@keyframes sheetUp {
-  from { opacity: 0; transform: translateY(28px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-.animate-sheet {
-  animation: sheetUp 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
-}
-
 @keyframes floatSlow {
   0%, 100% { transform: translateY(0px); }
   50% { transform: translateY(-5px); }
-}
-
-@keyframes wiggle {
-  0%, 100% { transform: rotate(0deg); }
-  25% { transform: rotate(-5deg); }
-  75% { transform: rotate(5deg); }
 }
 
 @keyframes toastIn {
@@ -91,14 +167,28 @@
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
+@keyframes sheetUp {
+  from { opacity: 0; transform: translateY(28px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
 .animate-float {
   animation: floatSlow 3.2s ease-in-out infinite;
 }
 
-.animate-wiggle {
-  animation: wiggle 0.55s ease-in-out infinite;
-}
-
 .animate-toast {
   animation: toastIn 0.22s ease-out forwards;
+}
+
+.animate-sheet {
+  animation: sheetUp 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-fade-up {
+  animation: fadeUp 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }

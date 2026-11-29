@@ -16,6 +16,7 @@ router.post('/', requirePermission('report:create'), upload.single('photo'), val
 router.get('/:id', validate({ params: idParam }), ctrl.getReport);
 router.post('/:id/join', requirePermission('report:join'), validate({ params: idParam, body: v.join }), ctrl.joinSquad);
 router.post('/:id/leave', requirePermission('report:join'), validate({ params: idParam }), ctrl.leaveSquad);
+router.post('/:id/checkin', requirePermission('report:verify'), validate({ params: idParam, body: v.checkin }), ctrl.checkInVolunteer);
 router.post('/:id/proof', requirePermission('report:proof'), validate({ params: idParam }), upload.single('proofPhoto'), validate({ body: v.proof }), ctrl.submitProof);
 router.post('/:id/verify', requirePermission('report:verify'), validate({ params: idParam, body: v.verify }), ctrl.verifyCleanup);
 router.post('/:id/sos', requirePermission('report:sos'), validate({ params: idParam }), ctrl.triggerSos);

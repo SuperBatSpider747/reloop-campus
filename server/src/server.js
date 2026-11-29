@@ -2,6 +2,7 @@ import app from './app.js';
 import { env } from './config/env.js';
 import { connectDB, disconnectDB } from './config/db.js';
 import { getSettings } from './services/settings.service.js';
+import { ensureCommunityDefaults } from './seed/ensureDefaults.js';
 
 async function start() {
   const { isMemory } = await connectDB();
@@ -9,6 +10,7 @@ async function start() {
     const { seedDatabase } = await import('./seed/seed.js');
     await seedDatabase();
   }
+  await ensureCommunityDefaults();
   await getSettings();
 
   const server = app.listen(env.port, () => {

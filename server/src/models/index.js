@@ -7,3 +7,7 @@ export { default as PointTransaction } from './PointTransaction.js';
 export { default as Counter, nextSeq } from './Counter.js';
 export { default as Notification } from './Notification.js';
 export { default as Settings } from './Settings.js';
+export { default as LoginEvent } from './LoginEvent.js';
+export { default as Squad } from './Squad.js';
+export { default as ForumPost } from './ForumPost.js';
+export { default as SupportTicket } from './SupportTicket.js';

@@ -11,6 +11,9 @@ const squadMemberSchema = new Schema(
     joinedAt: { type: Date, default: Date.now },
     isLeader: { type: Boolean, default: false },
     cpAwarded: { type: Number, default: 0 },
+    checkInCode: { type: String, default: null },
+    checkedInAt: { type: Date, default: null },
+    checkedInBy: ref('User'),
   },
   { _id: false },
 );
@@ -43,7 +46,8 @@ const wasteReportSchema = new Schema(
     maxSquadSize: { type: Number, default: 8, min: 1 },
 
     squad: { type: [squadMemberSchema], default: [] },
-    squadName: { type: String, trim: true, maxlength: 40 },
+    squadName: { type: String, trim: true, maxlength: 44 },
+    squadRef: ref('Squad'),
 
     proofPhoto: { type: String, default: null },
     proofNote: { type: String, trim: true, maxlength: 300 },

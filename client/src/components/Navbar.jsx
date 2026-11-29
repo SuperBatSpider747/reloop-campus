@@ -16,11 +16,14 @@ import {
   Building2,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { usePrefs } from '../context/PreferencesContext';
 import Mascot from './Mascot';
+import ThemeLangControls from './ThemeLangControls';
 import { Pill, timeAgo } from './UI';
 
 export default function Navbar() {
   const { user, meta, logout, notifications, unreadCount, markRead, markAllRead, refreshNotifications } = useAuth();
+  const { t } = usePrefs();
   const [bellOpen, setBellOpen] = useState(false);
   const bellRef = useRef(null);
   const navigate = useNavigate();
@@ -44,18 +47,18 @@ export default function Navbar() {
   const comboSteps = [user.combo?.cleanup, user.combo?.listing, user.combo?.charity].filter(Boolean).length;
 
   const navLinks = [
-    { to: '/', label: isAdmin ? 'Control Room' : isIncharge ? 'Branch Hub' : 'Hub', short: 'Hub', icon: LayoutGrid, end: true },
-    { to: '/waste', label: 'SOS & Cleanups', short: 'SOS', icon: Recycle },
-    { to: '/store', label: 'Recycle Store', short: 'Store', icon: ShoppingBag },
-    { to: '/charity', label: 'Charity Drive', short: 'Charity', icon: Gift },
-    { to: '/leaderboard', label: 'Turf & Ranks', short: 'Ranks', icon: Trophy },
-    ...(isAdmin ? [{ to: '/branch', label: 'Branch View', short: 'Branch', icon: Building2 }] : []),
+    { to: '/', label: isAdmin ? t('navControlRoom') : isIncharge ? t('navBranchHub') : t('navHub'), short: t('navHub'), icon: LayoutGrid, end: true },
+    { to: '/waste', label: t('navWaste'), short: t('navWasteShort'), icon: Recycle },
+    { to: '/store', label: t('navStore'), short: t('navStoreShort'), icon: ShoppingBag },
+    { to: '/charity', label: t('navCharity'), short: t('navCharityShort'), icon: Gift },
+    { to: '/leaderboard', label: t('navRanks'), short: t('navRanksShort'), icon: Trophy },
+    ...(isAdmin ? [{ to: '/branch', label: t('navBranchView'), short: t('navBranchShort'), icon: Building2 }] : []),
   ];
 
   const roleBadge = {
     student: { label: `${user.branch || 'Student'} Student`, tone: 'eco' },
     incharge: { label: `${user.branch} Incharge`, tone: 'hot' },
-    admin: { label: 'Campus Admin', tone: 'ink' },
+    admin: { label: 'Admin', tone: 'ink' },
   }[user.role];
 
   const handleLogout = () => {
@@ -67,17 +70,17 @@ export default function Navbar() {
     <>
       {/* Sticky Compact Top Bar */}
       <header className="sticky top-0 z-40 bg-canvas/90 backdrop-blur-md border-b border-line">
-        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2">
           {/* Brand */}
           <NavLink to="/" className="flex items-center gap-2 group shrink-0">
             <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-eco-soft border border-eco/20 flex items-center justify-center group-hover:scale-105 transition-transform">
               <Mascot mood={doublePts ? 'celebrate' : 'happy'} size={32} />
             </div>
-            <div className="leading-tight">
+            <div className="leading-tight hidden xs:block sm:block">
               <span className="font-extrabold text-sm sm:text-base tracking-tight text-ink block">
                 ReLoop<span className="text-eco">.</span>
               </span>
-              <span className="text-[9px] sm:text-[10px] font-semibold uppercase tracking-wider text-muted block">Campus</span>
+              <span className="text-[9px] sm:text-[10px] font-semibold uppercase tracking-wider text-muted block">{t('brandSub')}</span>
             </div>
           </NavLink>
 
@@ -100,41 +103,37 @@ export default function Navbar() {
             ))}
           </nav>
 
-          {/* Right Status Pills + Notifications */}
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          {/* Right Status Pills + Theme/Lang + Notifications */}
+          <div className="flex items-center gap-1.5">
             {doublePts && (
               <Pill tone="hot" className="hidden xl:inline-flex animate-pulse">
-                <Zap className="w-3.5 h-3.5" /> 2x CP Live
+                <Zap className="w-3.5 h-3.5" /> {t('doublePtsLive')}
               </Pill>
             )}
 
             {isStudent && (
               <>
-                <NavLink to="/" className="hidden sm:inline-flex">
+                <NavLink to="/" className="hidden md:inline-flex">
                   <Pill tone={comboDone ? 'lime' : 'neutral'} className="cursor-pointer hover:border-eco/40">
                     <Sparkles className="w-3.5 h-3.5 text-eco" />
-                    {comboDone ? '+25% Combo' : `Combo ${comboSteps}/3`}
+                    {comboDone ? '+25% Combo' : `${comboSteps}/3`}
                   </Pill>
                 </NavLink>
                 <div className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-full bg-eco text-white text-xs font-extrabold tabular-nums shadow-[var(--shadow-pop)]">
                   <Flame className="w-3.5 h-3.5 fill-lime text-lime" />
-                  {user.cpBalance.toLocaleString()} CP
+                  {user.cpBalance.toLocaleString()} <span className="hidden sm:inline">CP</span>
                 </div>
               </>
             )}
 
             {!isStudent && (
-              <Pill tone={roleBadge.tone} className="text-[11px]">
+              <Pill tone={roleBadge.tone} className="hidden sm:inline-flex text-[11px]">
                 {isAdmin && <ShieldCheck className="w-3.5 h-3.5" />}
                 {roleBadge.label}
               </Pill>
             )}
 
-            {isStudent && (
-              <Pill tone={roleBadge.tone} className="hidden md:inline-flex">
-                {roleBadge.label}
-              </Pill>
-            )}
+            <ThemeLangControls compact />
 
             {/* Notification Bell */}
             <div className="relative" ref={bellRef}>
@@ -144,8 +143,8 @@ export default function Navbar() {
                   setBellOpen((o) => !o);
                   if (!bellOpen) refreshNotifications();
                 }}
-                className="relative w-9 h-9 sm:w-auto sm:h-auto sm:p-2 flex items-center justify-center rounded-xl bg-white border border-line hover:border-ink/30 text-ink transition-colors cursor-pointer"
-                aria-label="Notifications"
+                className="relative w-9 h-9 flex items-center justify-center rounded-xl bg-white border border-line hover:border-ink/30 text-ink transition-colors cursor-pointer"
+                aria-label={t('pingsTitle')}
               >
                 <Bell className="w-4 h-4" />
                 {unreadCount > 0 && (
@@ -159,7 +158,7 @@ export default function Navbar() {
                 <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-16 sm:top-auto sm:mt-2 sm:w-96 bg-white rounded-2xl border border-line shadow-2xl overflow-hidden z-50 animate-toast">
                   <div className="flex items-center justify-between px-4 py-3 border-b border-line bg-canvas/70">
                     <span className="text-xs font-extrabold uppercase tracking-wider text-ink">
-                      Activity Pings ({unreadCount} unread)
+                      {t('pingsTitle')} ({unreadCount} {t('unread')})
                     </span>
                     {unreadCount > 0 && (
                       <button
@@ -167,13 +166,13 @@ export default function Navbar() {
                         onClick={markAllRead}
                         className="inline-flex items-center gap-1 text-xs font-semibold text-eco hover:text-eco-dark cursor-pointer"
                       >
-                        <CheckCheck className="w-3.5 h-3.5" /> Mark all
+                        <CheckCheck className="w-3.5 h-3.5" /> {t('markAllRead')}
                       </button>
                     )}
                   </div>
                   <div className="max-h-[65dvh] sm:max-h-80 overflow-y-auto divide-y divide-line">
                     {notifications.length === 0 ? (
-                      <p className="p-6 text-center text-xs text-muted">All quiet on campus 🌱</p>
+                      <p className="p-6 text-center text-xs text-muted">{t('allQuiet')}</p>
                     ) : (
                       notifications.map((n) => (
                         <button
@@ -200,9 +199,9 @@ export default function Navbar() {
             <button
               type="button"
               onClick={handleLogout}
-              title="Log out"
-              className="w-9 h-9 sm:w-auto sm:h-auto sm:p-2 flex items-center justify-center rounded-xl bg-white border border-line hover:border-urgent/40 hover:text-urgent text-muted transition-colors cursor-pointer"
-              aria-label="Log out"
+              title={t('logout')}
+              className="w-9 h-9 flex items-center justify-center rounded-xl bg-white border border-line hover:border-urgent/40 hover:text-urgent text-muted transition-colors cursor-pointer"
+              aria-label={t('logout')}
             >
               <LogOut className="w-4 h-4" />
             </button>
@@ -212,7 +211,7 @@ export default function Navbar() {
         {/* Mobile Live 2x Event Ticker */}
         {doublePts && (
           <div className="xl:hidden bg-gradient-to-r from-hot to-amber-500 text-white text-[11px] font-extrabold text-center py-1 px-3 flex items-center justify-center gap-1.5">
-            <Zap className="w-3.5 h-3.5 fill-white" /> CAMPUS 2x DOUBLE-POINTS EVENT IS LIVE!
+            <Zap className="w-3.5 h-3.5 fill-white" /> {t('doublePtsBanner')}
           </div>
         )}
       </header>
@@ -246,7 +245,7 @@ export default function Navbar() {
                   >
                     <Icon className="w-[18px] h-[18px]" strokeWidth={isActive ? 2.5 : 2} />
                   </span>
-                  <span className={`text-[10px] leading-none ${isActive ? 'font-extrabold text-ink' : 'font-semibold'}`}>
+                  <span className={`text-[10px] leading-none truncate max-w-full px-0.5 ${isActive ? 'font-extrabold text-ink' : 'font-semibold'}`}>
                     {short}
                   </span>
                 </>

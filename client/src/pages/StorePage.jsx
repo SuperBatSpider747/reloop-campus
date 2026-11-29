@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BellRing,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Flame,
   Handshake,
@@ -18,9 +20,11 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { usePrefs } from '../context/PreferencesContext';
 import { storeApi, userApi } from '../api/endpoints';
 import { apiError } from '../api/client';
 import { useCountdown } from '../hooks/useCountdown';
+import ThoughtNote from '../components/ThoughtNote';
 import { Button, Card, EmptyState, Modal, Pill, Skeleton } from '../components/UI';
 
 function DropHero({ dropData, isStudent, onClaim }) {
@@ -29,7 +33,7 @@ function DropHero({ dropData, isStudent, onClaim }) {
   const { formatted: earlyClock } = useCountdown(perks.earlyAccessEndsAt);
 
   return (
-    <Card className="p-6 bg-gradient-to-br from-ink via-[#17261C] to-[#1D3B28] text-white border-ink overflow-hidden relative">
+    <Card className="p-5 sm:p-6 keep-dark bg-gradient-to-br from-[#111827] via-[#17261C] to-[#1D3B28] text-white border-[#1F2E24] overflow-hidden relative">
       <div className="absolute -right-14 -bottom-14 w-56 h-56 rounded-full bg-lime/20 blur-3xl pointer-events-none" />
       <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center relative">
         <div className="md:col-span-5">
@@ -93,6 +97,7 @@ const MEETUP_SPOTS = ['Library Steps', 'Student Union Eco Desk', 'Canteen Courty
 
 export default function StorePage() {
   const { user, meta, refreshUser } = useAuth();
+  const { t } = usePrefs();
   const toast = useToast();
   const isStudent = user.role === 'student';
 
@@ -128,6 +133,11 @@ export default function StorePage() {
   const [listFile, setListFile] = useState(null);
   const [listPreview, setListPreview] = useState(null);
   const [listingBusy, setListingBusy] = useState(false);
+  const catRailRef = useRef(null);
+
+  const scrollCats = (delta) => {
+    catRailRef.current?.scrollBy({ left: delta, behavior: 'smooth' });
+  };
 
   const load = useCallback(async () => {
     try {
@@ -259,6 +269,10 @@ export default function StorePage() {
 
   return (
     <div className="space-y-5">
+      <ThoughtNote id="store-tip" emoji="🛍️" title="Safe campus trades">
+        Claiming holds your CP in Escrow until you meet on campus & exchange the 6-digit Handover Code. Add Wishlist Pings below to get alerted when a steal drops!
+      </ThoughtNote>
+
       {/* Drop of the Day Hero */}
       {drop && (
         <DropHero
@@ -274,7 +288,7 @@ export default function StorePage() {
         <Card className="lg:col-span-8 p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-1.5 flex-wrap flex-1">
             <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-ink shrink-0">
-              <BellRing className="w-4 h-4 text-hot" /> Wishlist Pings:
+              <BellRing className="w-4 h-4 text-hot" /> {t('wishlistPings')}
             </span>
             {wishlist.length === 0 && <span className="text-xs text-muted">Add alerts like “calculator” or “lamp”</span>}
             {wishlist.map((kw) => (
@@ -296,7 +310,7 @@ export default function StorePage() {
               placeholder="+ keyword alert"
               className="flex-1 sm:w-36 px-3 py-2 rounded-xl border border-line bg-canvas text-xs"
             />
-            <Button size="sm" variant="outline" type="submit">Ping Me</Button>
+            <Button size="sm" variant="outline" type="submit">{t('pingMe')}</Button>
           </form>
         </Card>
 
@@ -308,14 +322,14 @@ export default function StorePage() {
               onClick={() => setView('browse')}
               className={`flex-1 lg:flex-initial px-3 py-2 rounded-xl text-xs font-bold cursor-pointer ${view === 'browse' ? 'bg-ink text-white' : 'text-muted'}`}
             >
-              Browse
+              {t('browse')}
             </button>
             <button
               type="button"
               onClick={() => setView('mine')}
               className={`flex-1 lg:flex-initial px-3 py-2 rounded-xl text-xs font-bold cursor-pointer flex items-center justify-center gap-1.5 ${view === 'mine' ? 'bg-ink text-white' : 'text-muted'}`}
             >
-              Escrow
+              {t('escrowTab')}
               {activeDealsCount > 0 && (
                 <span className="px-1.5 py-0.2 rounded-full bg-eco text-white text-[10px]">{activeDealsCount}</span>
               )}
@@ -323,7 +337,7 @@ export default function StorePage() {
           </div>
           {isStudent && (
             <Button onClick={() => setListOpen(true)} className="shrink-0">
-              <Plus className="w-4 h-4" /> List
+              <Plus className="w-4 h-4" /> {t('listBtn')}
             </Button>
           )}
         </div>
@@ -332,40 +346,61 @@ export default function StorePage() {
       {/* BROWSE VIEW */}
       {view === 'browse' && (
         <>
-          {/* Filter Bar */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 -mx-1 px-1">
+          {/* Filter Bar — Dedicated Scrollable Category Rail + Search Row */}
+          <div className="space-y-2.5">
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => setCategory('')}
-                className={`px-3 py-2 rounded-full text-xs font-bold border whitespace-nowrap shrink-0 cursor-pointer ${
-                  category === '' ? 'bg-ink text-white border-ink' : 'bg-white text-muted border-line hover:text-ink'
-                }`}
+                onClick={() => scrollCats(-220)}
+                aria-label="Scroll categories left"
+                className="w-8 h-8 rounded-full bg-white border border-line hover:border-eco/50 text-ink flex items-center justify-center shrink-0 cursor-pointer shadow-xs"
               >
-                All Items
+                <ChevronLeft className="w-4 h-4" />
               </button>
-              {catStats.map((c) => (
+              <div
+                ref={catRailRef}
+                className="flex-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-smooth py-0.5"
+              >
                 <button
-                  key={c.id}
                   type="button"
-                  onClick={() => setCategory(c.id)}
-                  className={`px-3 py-2 rounded-full text-xs font-bold border whitespace-nowrap shrink-0 cursor-pointer ${
-                    category === c.id ? 'bg-ink text-white border-ink' : 'bg-white text-muted border-line hover:text-ink'
+                  onClick={() => setCategory('')}
+                  className={`px-3.5 py-2 rounded-full text-xs font-bold border whitespace-nowrap shrink-0 cursor-pointer ${
+                    category === '' ? 'bg-ink text-white border-ink' : 'bg-white text-muted border-line hover:text-ink'
                   }`}
                 >
-                  {c.emoji} {c.label} {c.avgPrice ? `· avg ${c.avgPrice}` : ''}
+                  All Items
                 </button>
-              ))}
+                {catStats.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setCategory(c.id)}
+                    className={`px-3.5 py-2 rounded-full text-xs font-bold border whitespace-nowrap shrink-0 cursor-pointer ${
+                      category === c.id ? 'bg-ink text-white border-ink' : 'bg-white text-muted border-line hover:text-ink'
+                    }`}
+                  >
+                    {c.emoji} {c.label} {c.avgPrice ? `· avg ${c.avgPrice}` : ''}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => scrollCats(220)}
+                aria-label="Scroll categories right"
+                className="w-8 h-8 rounded-full bg-white border border-line hover:border-eco/50 text-ink flex items-center justify-center shrink-0 cursor-pointer shadow-xs"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
             </div>
 
-            <div className="grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
-              <div className="relative col-span-2 sm:col-span-1">
+            <div className="grid grid-cols-2 sm:flex items-center gap-2">
+              <div className="relative col-span-2 sm:flex-1 sm:max-w-xs">
                 <Search className="w-3.5 h-3.5 text-muted absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   value={q}
                   onChange={(e) => setQ(e.target.value)}
-                  placeholder="Search store..."
-                  className="pl-8 pr-3 py-2 rounded-xl border border-line bg-white text-xs w-full sm:w-40"
+                  placeholder="Search store items..."
+                  className="pl-8 pr-3 py-2 rounded-xl border border-line bg-white text-xs w-full"
                 />
               </div>
               <button
@@ -406,10 +441,10 @@ export default function StorePage() {
               {items.map((item) => {
                 const isMine = String(item.seller?._id) === String(user._id);
                 return (
-                  <Card key={item._id} hover className="overflow-hidden flex flex-col justify-between">
+                  <Card key={item._id} hover className="group overflow-hidden flex flex-col justify-between">
                     <div>
                       <div className="relative h-48 bg-canvas">
-                        <img src={item.photos?.[0]} alt={item.title} className="w-full h-full object-cover" />
+                        <img src={item.photos?.[0]} alt={item.title} loading="lazy" decoding="async" className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105" />
                         <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
                           {item.isSteal && (
                             <Pill tone="hot">
@@ -418,7 +453,7 @@ export default function StorePage() {
                           )}
                           {item.isDropOfDay && <Pill tone="lime">⚡ Drop</Pill>}
                         </div>
-                        <span className="absolute bottom-3 right-3 px-3 py-1 rounded-full bg-ink/90 text-white text-xs font-extrabold tabular-nums">
+                        <span className="absolute bottom-3 right-3 px-3 py-1 rounded-full keep-dark bg-[#111827]/90 text-white text-xs font-extrabold tabular-nums shadow-sm">
                           {item.cpPrice} CP
                         </span>
                       </div>
