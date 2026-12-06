@@ -119,6 +119,16 @@ export async function login(req, res) {
   send(res, { token: signToken(user), user: await serializeMe(user._id) });
 }
 
+export async function demoStudent(_req, res) {
+  const user =
+    (await User.findOne({ email: 'student@campus.edu', role: ROLES.STUDENT, isActive: true })) ||
+    (await User.findOne({ role: ROLES.STUDENT, isActive: true }));
+  if (!user) throw new AppError('No demo student profile available right now', 404);
+  const profile = await serializeMe(user._id);
+  send(res, { token: signToken(user, { demo: true }), user: { ...profile, isDemo: true } });
+}
+
 export async function me(req, res) {
-  send(res, await serializeMe(req.user._id));
+  const profile = await serializeMe(req.user._id);
+  send(res, { ...profile, isDemo: Boolean(req.isDemo) });
 }

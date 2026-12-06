@@ -24,8 +24,8 @@ import ThoughtNote from '../components/ThoughtNote';
 import { Button, Card, EmptyState, Pill, ProgressBar, Skeleton, timeAgo } from '../components/UI';
 
 const QUALITY_CHECKS = {
-  clothes: ['Freshly washed & dry', 'No tears or stains', 'Folded in a clean bag'],
-  food: ['Factory-sealed packaging', 'Not expired (30+ days left)', 'Stored dry & undamaged'],
+  clothes: ['Washed & hygienic', 'Wearable & usable condition', 'Packed in a clean bag'],
+  food: ['Cleanly packed & covered', 'Fresh & safe to eat (within date)', 'Stored dry & hygienically'],
 };
 
 const FOOD_LABELS = {
@@ -265,7 +265,7 @@ export default function CharityPage() {
                       required
                       value={row.name}
                       onChange={(e) => updateItem(idx, 'name', e.target.value)}
-                      placeholder={category === 'food' ? 'e.g. Sealed Rice Pack 1kg' : 'e.g. Winter Hoodie'}
+                      placeholder={category === 'food' ? 'e.g. Dry Rice Pack 1kg / Biscuits' : 'e.g. Winter Hoodie'}
                       className="w-full sm:flex-1 px-3 py-2 rounded-xl border border-line bg-white sm:bg-canvas text-xs"
                     />
                     <div className="flex gap-2 items-center">
@@ -364,7 +364,7 @@ export default function CharityPage() {
             <EmptyState
               mood="happy"
               title="No donations logged yet"
-              body="Pack a clean kit of clothes or sealed pantry food to nudge the campus closer to 2x CP!"
+              body="Pack clean, wearable clothes or hygienically packed food to nudge campus closer to 2x CP! 🌱"
             />
           ) : (
             <div className="space-y-3.5">

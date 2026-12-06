@@ -92,6 +92,16 @@ export function AuthProvider({ children }) {
     [refreshMeta, refreshNotifications],
   );
 
+  const loginDemoStudent = useCallback(async () => {
+    clearApiCache();
+    const res = await authApi.demoStudent();
+    setToken(res.data.token);
+    setUser(res.data.user);
+    refreshMeta();
+    refreshNotifications();
+    return res.data.user;
+  }, [refreshMeta, refreshNotifications]);
+
   const register = useCallback(
     async (payload) => {
       clearApiCache();
@@ -124,6 +134,7 @@ export function AuthProvider({ children }) {
     notifications,
     unreadCount,
     login,
+    loginDemoStudent,
     register,
     logout,
     refreshUser,

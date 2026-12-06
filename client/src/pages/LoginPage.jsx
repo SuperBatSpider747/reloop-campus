@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, GraduationCap, ShieldCheck, Sparkles, UserCheck, Zap } from 'lucide-react';
+import { ArrowRight, Eye, GraduationCap, Lock, ShieldCheck, Sparkles, UserCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { usePrefs } from '../context/PreferencesContext';
@@ -10,51 +10,21 @@ import Mascot from '../components/Mascot';
 import ThemeLangControls from '../components/ThemeLangControls';
 import { Button, Card, Pill } from '../components/UI';
 
-const DEMO_ACCOUNTS = [
-  {
-    role: 'Student',
-    email: 'student@campus.edu',
-    password: 'Password123!',
-    tag: 'CSE · First Responder',
-    desc: 'Join SOS cleanups, flip dorm gear, chase the +25% combo & convert CP → ACP.',
-    icon: GraduationCap,
-    tone: 'eco',
-  },
-  {
-    role: 'Branch Incharge',
-    email: 'incharge@campus.edu',
-    password: 'Password123!',
-    tag: 'CSE Console',
-    desc: 'Co-sign before/after proof, verify charity kits, flag fakes & call branch SOS.',
-    icon: UserCheck,
-    tone: 'hot',
-  },
-  {
-    role: 'Campus Admin',
-    email: 'admin@campus.edu',
-    password: 'Password123!',
-    tag: 'Control Room',
-    desc: 'Tune multipliers & ACP caps, feature Drop of the Day, hand over NGO batches & audit HMAC ledger.',
-    icon: ShieldCheck,
-    tone: 'ink',
-  },
-];
-
 const DEFAULT_BRANCHES = ['CSE', 'ECE', 'ME', 'CE', 'EEE', 'BBA'];
 
 export default function LoginPage() {
-  const { login, register, meta } = useAuth();
+  const { login, loginDemoStudent, register, meta } = useAuth();
   const { t } = usePrefs();
   const toast = useToast();
   const navigate = useNavigate();
 
-  const [mode, setMode] = useState('login'); // login | register
+  const [mode, setMode] = useState('student'); // student | staff | register
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [branch, setBranch] = useState('CSE');
   const [busy, setBusy] = useState(false);
-  const [demoBusy, setDemoBusy] = useState(null);
+  const [demoBusy, setDemoBusy] = useState(false);
   const [apiStatus, setApiStatus] = useState('checking'); // checking | online | offline
 
   useEffect(() => {
@@ -70,16 +40,19 @@ export default function LoginPage() {
 
   const branches = meta?.branches?.map((b) => b.code) || DEFAULT_BRANCHES;
 
-  async function handleDemo(acc) {
-    setDemoBusy(acc.email);
+  async function handleStudentDemoPreview() {
+    setDemoBusy(true);
     try {
-      const user = await login(acc.email, acc.password);
-      toast.celebrate(`Welcome back, ${user.name.split(' ')[0]}!`, `Logged in as ${acc.role} — let's keep campus spotless.`);
+      await loginDemoStudent();
+      toast.info(
+        'Demo Student Preview (Read-Only) 👀',
+        'Explore every student page safely — live campus data cannot be altered in preview mode.',
+      );
       navigate('/');
     } catch (err) {
-      toast.error('Demo login failed', apiError(err));
+      toast.error('Preview unavailable', apiError(err));
     } finally {
-      setDemoBusy(null);
+      setDemoBusy(false);
     }
   }
 
@@ -88,20 +61,25 @@ export default function LoginPage() {
     setBusy(true);
     try {
       const user =
-        mode === 'login'
-          ? await login(email, password)
-          : await register({ name, email, password, branch });
+        mode === 'register'
+          ? await register({ name, email, password, branch })
+          : await login(email, password);
       toast.celebrate(
-        mode === 'login' ? `Back in the loop, ${user.name.split(' ')[0]}!` : `Welcome to ReLoop, ${user.name.split(' ')[0]}!`,
+        mode === 'register'
+          ? `Welcome to ReLoop, ${user.name.split(' ')[0]}!`
+          : `Back in the loop, ${user.name.split(' ')[0]}!`,
         mode === 'register' ? '+50 CP welcome bonus dropped into your wallet.' : 'Your eco-dashboard is ready.',
       );
       navigate('/');
     } catch (err) {
-      toast.error(mode === 'login' ? 'Sign in failed' : 'Sign up failed', apiError(err));
+      toast.error(mode === 'register' ? 'Sign up failed' : 'Sign in failed', apiError(err));
     } finally {
       setBusy(false);
     }
   }
+
+  const inputClass =
+    'w-full px-3.5 py-2.5 rounded-xl border border-line bg-canvas text-ink placeholder:text-muted text-sm focus:outline-none focus:border-eco focus:bg-white transition-colors';
 
   return (
     <div className="min-h-[100dvh] flex flex-col items-center justify-center p-3.5 sm:p-6 gap-3">
@@ -161,69 +139,93 @@ export default function LoginPage() {
             </div>
           </div>
 
-          {/* 1-Click Demo Role Switcher */}
-          <div className="mt-5 sm:mt-7 pt-5 sm:pt-6 border-t border-line">
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-extrabold uppercase tracking-wider text-ink flex items-center gap-1.5">
-                <Zap className="w-3.5 h-3.5 text-hot" /> {t('demoTitle')}
-              </span>
-              <span className="text-[11px] text-muted">{t('demoSub')}</span>
+          {/* Safe Read-Only Student Demo + Staff Security Notice */}
+          <div className="mt-5 sm:mt-7 pt-5 sm:pt-6 border-t border-line space-y-3">
+            <div className="rounded-2xl bg-white border border-line p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <Pill tone="eco" className="!px-2 !py-0.5 !text-[10px]">
+                    <Eye className="w-3 h-3" /> Read-Only Sandbox
+                  </Pill>
+                  <span className="text-[11px] font-bold text-ink">Generic Student Preview</span>
+                </div>
+                <p className="text-xs text-muted mt-1.5 leading-snug">
+                  Tour the live Student Hub, Squads, Recycle Store, Turf Map &amp; Charity Drive without altering any campus data.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={demoBusy}
+                onClick={handleStudentDemoPreview}
+                className="shrink-0"
+              >
+                <GraduationCap className="w-4 h-4" />
+                {demoBusy ? 'Opening...' : 'Try Student Demo'}
+              </Button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              {DEMO_ACCOUNTS.map((acc) => {
-                const Icon = acc.icon;
-                return (
-                  <button
-                    key={acc.email}
-                    type="button"
-                    disabled={Boolean(demoBusy)}
-                    onClick={() => handleDemo(acc)}
-                    className="group text-left p-3.5 rounded-2xl bg-white border border-line hover:border-eco hover:shadow-md transition-all cursor-pointer disabled:opacity-60 flex flex-col justify-between"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-1">
-                        <Pill tone={acc.tone} className="!px-2 !py-0.5 !text-[10px]">
-                          <Icon className="w-3 h-3" /> {acc.role}
-                        </Pill>
-                        <ArrowRight className="w-3.5 h-3.5 text-muted group-hover:text-eco group-hover:translate-x-0.5 transition-all" />
-                      </div>
-                      <p className="text-[11px] font-bold text-ink mt-2">{acc.tag}</p>
-                      <p className="text-[11px] text-muted mt-0.5 leading-snug">{acc.desc}</p>
-                    </div>
-                    <p className="text-[10px] font-mono text-eco-dark mt-2.5 truncate">
-                      {demoBusy === acc.email ? 'Logging in...' : acc.email}
-                    </p>
-                  </button>
-                );
-              })}
+            <div className="rounded-2xl bg-canvas/90 border border-line px-3.5 py-2.5 flex items-center justify-between gap-3 flex-wrap">
+              <div className="flex items-center gap-2 text-xs text-muted">
+                <Lock className="w-3.5 h-3.5 text-hot shrink-0" />
+                <span>
+                  <strong className="text-ink">Branch Incharge &amp; Campus Admin</strong> portals require verified credentials (no unauthenticated access).
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMode('staff')}
+                className="text-xs font-bold text-eco hover:underline cursor-pointer shrink-0"
+              >
+                Open Staff Portal →
+              </button>
             </div>
           </div>
         </Card>
 
-        {/* Right Standard Auth Card */}
+        {/* Right Verified Auth Card */}
         <Card className="lg:col-span-5 p-6 sm:p-8 flex flex-col justify-center">
-          <div className="flex p-1 rounded-2xl bg-canvas border border-line mb-6">
-            {['login', 'register'].map((tab) => (
+          <div className="grid grid-cols-3 p-1 rounded-2xl bg-canvas border border-line mb-6 gap-1">
+            {[
+              { id: 'student', label: 'Student', icon: GraduationCap },
+              { id: 'staff', label: 'Staff / Admin', icon: ShieldCheck },
+              { id: 'register', label: 'Sign Up', icon: UserCheck },
+            ].map(({ id, label, icon: Icon }) => (
               <button
-                key={tab}
+                key={id}
                 type="button"
-                onClick={() => setMode(tab)}
-                className={`flex-1 py-2 text-xs font-bold rounded-xl transition-all cursor-pointer ${
-                  mode === tab ? 'bg-white text-ink shadow-xs border border-line' : 'text-muted hover:text-ink'
+                onClick={() => setMode(id)}
+                className={`py-2 px-2 text-xs font-bold rounded-xl transition-all cursor-pointer inline-flex items-center justify-center gap-1 ${
+                  mode === id ? 'bg-white text-ink shadow-xs border border-line' : 'text-muted hover:text-ink'
                 }`}
               >
-                {tab === 'login' ? t('signIn') : t('createAccount')}
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{label}</span>
               </button>
             ))}
           </div>
 
           <h2 className="text-xl font-extrabold text-ink">
-            {mode === 'login' ? t('dropBackIn') : t('joinLoop')}
+            {mode === 'student'
+              ? t('dropBackIn')
+              : mode === 'staff'
+                ? 'Verified Staff & Admin Portal 🛡️'
+                : t('joinLoop')}
           </h2>
           <p className="text-xs text-muted mt-1">
-            {mode === 'login' ? t('loginHint') : t('registerHint')}
+            {mode === 'student'
+              ? 'Sign in with your campus student email and password.'
+              : mode === 'staff'
+                ? 'Restricted to verified Branch Incharges & Campus Administrators. All sign-ins are audited.'
+                : t('registerHint')}
           </p>
+
+          {mode === 'staff' && (
+            <div className="mt-3.5 rounded-xl bg-hot-soft/50 border border-hot/25 px-3 py-2 text-[11px] text-ink flex items-center gap-2">
+              <Lock className="w-3.5 h-3.5 text-hot shrink-0" />
+              <span>Sensitive logs, verification queues &amp; ledger controls unlock only after verified authentication.</span>
+            </div>
+          )}
 
           <form onSubmit={handleSubmit} className="mt-5 space-y-4">
             {mode === 'register' && (
@@ -235,20 +237,23 @@ export default function LoginPage() {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="e.g. Maya Krishnan"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-line bg-canvas/50 text-sm focus:outline-none focus:border-eco focus:bg-white transition-colors"
+                  className={inputClass}
                 />
               </div>
             )}
 
             <div>
-              <label className="block text-xs font-bold text-ink mb-1.5">{t('campusEmail')}</label>
+              <label className="block text-xs font-bold text-ink mb-1.5">
+                {mode === 'staff' ? 'Verified Staff / Admin Email' : t('campusEmail')}
+              </label>
               <input
                 type="email"
                 required
+                autoComplete="username"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@campus.edu"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-line bg-canvas/50 text-sm focus:outline-none focus:border-eco focus:bg-white transition-colors"
+                placeholder={mode === 'staff' ? 'staff@campus.edu' : 'you@campus.edu'}
+                className={inputClass}
               />
             </div>
 
@@ -257,11 +262,12 @@ export default function LoginPage() {
               <input
                 type="password"
                 required
+                autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
                 minLength={mode === 'register' ? 8 : 1}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder={mode === 'register' ? '8+ characters' : '••••••••'}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-line bg-canvas/50 text-sm focus:outline-none focus:border-eco focus:bg-white transition-colors"
+                placeholder={mode === 'register' ? '8+ characters' : 'Enter your password'}
+                className={inputClass}
               />
             </div>
 
@@ -288,14 +294,16 @@ export default function LoginPage() {
             )}
 
             <Button type="submit" size="lg" disabled={busy} className="w-full mt-2">
-              {busy ? '...' : mode === 'login' ? t('signInBtn') : t('signUpBtn')}
+              {busy
+                ? 'Verifying...'
+                : mode === 'register'
+                  ? t('signUpBtn')
+                  : mode === 'staff'
+                    ? 'Verify & Enter Staff Portal'
+                    : t('signInBtn')}
               <ArrowRight className="w-4 h-4" />
             </Button>
           </form>
-
-          <p className="mt-5 text-[11px] text-center text-muted">
-            {t('demoPwdHint')} <code className="px-1.5 py-0.5 rounded bg-canvas border border-line font-semibold text-ink">Password123!</code>
-          </p>
         </Card>
       </div>
     </div>

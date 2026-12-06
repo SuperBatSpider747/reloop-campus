@@ -1,27 +1,24 @@
-import fs from 'node:fs';
-import crypto from 'node:crypto';
 import multer from 'multer';
 import { env } from '../config/env.js';
 import { AppError } from '../utils/AppError.js';
 
-fs.mkdirSync(env.uploadDir, { recursive: true });
-
 const MIME_EXT = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
 
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, env.uploadDir),
-  filename: (_req, file, cb) => cb(null, `${Date.now()}-${crypto.randomBytes(6).toString('hex')}${MIME_EXT[file.mimetype]}`),
-});
+// Store uploaded photos in memory and persist as self-contained Data URIs in MongoDB
+// so photos survive Fly.io container restarts and redeploys with zero broken links.
+const storage = multer.memoryStorage();
 
 export const upload = multer({
   storage,
-  limits: { fileSize: env.maxUploadMb * 1024 * 1024, files: 4 },
+  limits: { fileSize: Math.min(env.maxUploadMb, 3) * 1024 * 1024, files: 4 },
   fileFilter: (_req, file, cb) => (MIME_EXT[file.mimetype] ? cb(null, true) : cb(new AppError('Only JPG, PNG or WEBP images 📸', 400))),
 });
 
-export const fileUrl = (file) => `/uploads/${file.filename}`;
+export const fileUrl = (file) => {
+  if (!file?.buffer?.length) throw new AppError('A valid image photo is required 📸', 400);
+  return `data:${file.mimetype};base64,${file.buffer.toString('base64')}`;
+};
 
-export function cleanupUploads(req) {
-  const files = [req.file, ...(Array.isArray(req.files) ? req.files : Object.values(req.files ?? {}).flat())].filter(Boolean);
-  for (const f of files) fs.unlink(f.path, () => {});
+export function cleanupUploads() {
+  // Memory storage requires no disk cleanup
 }

@@ -127,15 +127,63 @@ export async function categoryStats(_req, res) {
 export async function dropOfDay(req, res) {
   const s = await getSettings();
   const now = new Date();
-  const item = await StoreItem.findOne({ isDropOfDay: true, 'drop.endsAt': { $gt: now }, status: { $ne: ITEM_STATUS.REMOVED } }).populate(SELLER);
-  if (!item) return send(res, null);
   const volunteer = await isActiveVolunteer(req.user._id, s);
+
+  // 1. Prefer an active Admin-featured Drop of the Day
+  const dropItem = await StoreItem.findOne({
+    isDropOfDay: true,
+    'drop.endsAt': { $gt: now },
+    status: ITEM_STATUS.AVAILABLE,
+  }).populate(SELLER);
+
+  if (dropItem) {
+    const savingsPct =
+      dropItem.categoryAvgAtListing && dropItem.categoryAvgAtListing > dropItem.cpPrice
+        ? Math.round(((dropItem.categoryAvgAtListing - dropItem.cpPrice) / dropItem.categoryAvgAtListing) * 100)
+        : 0;
+    return send(res, {
+      kind: 'drop',
+      item: dropItem,
+      perks: {
+        isActiveVolunteer: volunteer,
+        savingsPct,
+        ...pricingFor(dropItem, volunteer, now),
+        howToUnlock: volunteer
+          ? null
+          : `Finish a verified cleanup (last ${s.store.volunteerActiveDays} days) to unlock early access + ${dropItem.drop.volunteerDiscountPct}% off ⚡`,
+      },
+    });
+  }
+
+  // 2. Otherwise automatically highlight the best live Steal Deal (or lowest-price available item) as Top Deal of the Day
+  const topDeal =
+    (await StoreItem.findOne({ status: ITEM_STATUS.AVAILABLE, isSteal: true }).sort({ cpPrice: 1, createdAt: -1 }).populate(SELLER)) ||
+    (await StoreItem.findOne({ status: ITEM_STATUS.AVAILABLE }).sort({ createdAt: -1 }).populate(SELLER));
+
+  if (!topDeal) return send(res, null);
+
+  const endOfDay = new Date(now);
+  endOfDay.setHours(23, 59, 59, 999);
+  const savingsPct =
+    topDeal.categoryAvgAtListing && topDeal.categoryAvgAtListing > topDeal.cpPrice
+      ? Math.round(((topDeal.categoryAvgAtListing - topDeal.cpPrice) / topDeal.categoryAvgAtListing) * 100)
+      : 0;
+
   send(res, {
-    item,
+    kind: 'top_deal',
+    item: topDeal,
     perks: {
       isActiveVolunteer: volunteer,
-      ...pricingFor(item, volunteer, now),
-      howToUnlock: volunteer ? null : `Finish a verified cleanup (last ${s.store.volunteerActiveDays} days) to unlock early access + ${item.drop.volunteerDiscountPct}% off ⚡`,
+      listPrice: topDeal.cpPrice,
+      effectivePrice: topDeal.cpPrice,
+      discountPct: 0,
+      savingsPct,
+      earlyAccessLive: false,
+      earlyAccessEndsAt: null,
+      dropEndsAt: endOfDay,
+      canClaim: !sameId(topDeal.seller?._id ?? topDeal.seller, req.user._id),
+      blockedReason: sameId(topDeal.seller?._id ?? topDeal.seller, req.user._id) ? 'Your own listing' : null,
+      howToUnlock: null,
     },
   });
 }

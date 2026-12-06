@@ -100,7 +100,15 @@ export async function adjustPoints(req, res) {
   const { userId, amount, note } = req.body;
   const target = await User.findById(userId).select('role');
   if (!target) throw new AppError('User not found', 404);
-  const { tx, balance } = await applyTx({ userId, amount, type: TX.ADMIN_ADJUSTMENT, note, createdBy: req.user._id, meta: { reason: note } });
+  const { tx, balance } = await applyTx({
+    userId,
+    amount,
+    type: TX.ADMIN_ADJUSTMENT,
+    note,
+    createdBy: req.user._id,
+    acpEligible: amount > 0,
+    meta: { reason: note },
+  });
   await notify([userId], { type: 'system', title: `🧾 CP adjustment: ${amount > 0 ? '+' : ''}${amount}`, body: note });
   send(res, { tx, balance }, 201);
 }

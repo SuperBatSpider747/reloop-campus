@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
+  Award,
   Bell,
   Building2,
   CheckCheck,
@@ -102,6 +103,7 @@ export default function AppShell({ children }) {
   ];
 
   const arenaLinks = [
+    ...(isStudent ? [{ to: '/badges', label: 'Badge Garden 🌿', short: 'Badges', icon: Award }] : []),
     { to: '/forum', label: 'Eco Lounge', short: 'Lounge', icon: MessageCircle },
     { to: '/leaderboard', label: t('navRanks'), short: t('navRanksShort'), icon: Trophy },
     ...(!isAdmin ? [{ to: '/support', label: 'Contact Admin', short: 'Support', icon: LifeBuoy }] : []),
@@ -154,7 +156,7 @@ export default function AppShell({ children }) {
         <div className="flex-1 overflow-y-auto px-2.5 py-4 space-y-5">
           <div className="space-y-1">
             {!collapsed && (
-              <p className="px-3 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-muted">Core Loop</p>
+              <p className="px-3 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-muted">🌱 Core Loop</p>
             )}
             {coreLinks.map(({ to, label, icon: Icon, end }) => (
               <NavLink
@@ -180,7 +182,7 @@ export default function AppShell({ children }) {
 
           <div className="space-y-1">
             {!collapsed && (
-              <p className="px-3 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-muted">Arena & Ops</p>
+              <p className="px-3 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-muted">🪴 Arena &amp; Garden</p>
             )}
             {arenaLinks.map(({ to, label, icon: Icon, end }) => (
               <NavLink
@@ -399,6 +401,18 @@ export default function AppShell({ children }) {
             </div>
           </div>
 
+          {user?.isDemo && (
+            <div className="bg-eco-soft border-b border-eco/25 text-ink text-[11px] font-bold py-1.5 px-3.5 flex items-center justify-center gap-2 flex-wrap">
+              <span>👀 Demo Student Preview (Read-Only) — browsing safely without altering live campus data.</span>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="px-2.5 py-0.5 rounded-full bg-eco text-white text-[10px] font-extrabold hover:bg-eco-dark cursor-pointer"
+              >
+                Sign In / Create Account
+              </button>
+            </div>
+          )}
           {doublePts && (
             <div className="lg:hidden bg-gradient-to-r from-hot to-amber-500 text-white text-[11px] font-extrabold text-center py-1 px-3 flex items-center justify-center gap-1.5">
               <Zap className="w-3.5 h-3.5 fill-white" /> {t('doublePtsBanner')}

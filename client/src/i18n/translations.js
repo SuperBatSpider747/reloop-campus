@@ -122,7 +122,7 @@ export const TRANSLATIONS = {
     // Charity
     kitsCollected: '{current} / {target} Kits Collected',
     logDonationTitle: 'Log a Campus Donation',
-    logDonationSub: 'Drop clean clothes or sealed non-perishable food at the committee desk to earn CP & complete your Weekly Combo.',
+    logDonationSub: 'Drop clean, wearable clothes or hygienically packed food at the eco desk to earn CP & complete your Weekly Combo.',
     cleanClothes: 'Clean Clothes',
     approvedFood: 'Approved Food',
     logCharityBtn: 'Log Charity Drop',

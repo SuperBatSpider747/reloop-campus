@@ -3,7 +3,7 @@ services:
     name: reloop-campus
     runtime: node
     plan: free
-    buildCommand: npm install --prefix server && npm install --prefix client && npm run build --prefix client
+    buildCommand: npm ci --prefix server && npm ci --prefix client && npm run build --prefix client
     startCommand: node server/src/server.js
     healthCheckPath: /api/health
     envVars:
@@ -12,10 +12,8 @@ services:
       - key: MONGO_URI
         sync: false
       - key: JWT_SECRET
-        generateValue: true
+        sync: false
       - key: LEDGER_SECRET
-        generateValue: true
-      - key: CLIENT_URL
         sync: false
       - key: CAMPUS_TZ
         value: Asia/Kolkata

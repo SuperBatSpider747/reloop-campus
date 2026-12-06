@@ -81,6 +81,7 @@ export default function App() {
               <Route path="/store" element={<ProtectedShell><LazyPages.StorePage /></ProtectedShell>} />
               <Route path="/charity" element={<ProtectedShell><LazyPages.CharityPage /></ProtectedShell>} />
               <Route path="/forum" element={<ProtectedShell><LazyPages.ForumPage /></ProtectedShell>} />
+              <Route path="/badges" element={<ProtectedShell><LazyPages.BadgesPage /></ProtectedShell>} />
               <Route path="/leaderboard" element={<ProtectedShell><LazyPages.LeaderboardPage /></ProtectedShell>} />
               <Route path="/support" element={<ProtectedShell><LazyPages.SupportPage /></ProtectedShell>} />
               <Route path="/help" element={<ProtectedShell><LazyPages.HelpPage /></ProtectedShell>} />

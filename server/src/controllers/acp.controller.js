@@ -17,7 +17,10 @@ export function acpGauge(user, s, now = new Date()) {
   const remainingCap = Math.max(0, s.acp.semesterCap - usedThisSemester);
   const eligibleCp = Math.min(user.acpEligibleCp ?? 0, user.cpBalance ?? 0);
   const verifiedActivities = (user.stats?.cleanups ?? 0) + (user.stats?.charityDrops ?? 0);
-  const cooldownEndsAt = user.lastAcpConversionAt ? new Date(new Date(user.lastAcpConversionAt).getTime() + s.acp.cooldownHours * 3_600_000) : null;
+  const cooldownEndsAt =
+    s.acp.cooldownHours > 0 && user.lastAcpConversionAt
+      ? new Date(new Date(user.lastAcpConversionAt).getTime() + s.acp.cooldownHours * 3_600_000)
+      : null;
 
   const blockers = [];
   if (verifiedActivities < s.acp.minVerifiedActivities) {
@@ -82,7 +85,9 @@ export async function convert(req, res) {
     _id: uid,
     cpBalance: { $gte: cost },
     acpEligibleCp: { $gte: cost },
-    $or: [{ lastAcpConversionAt: null }, { lastAcpConversionAt: { $lte: cooldownCutoff } }],
+    ...(s.acp.cooldownHours > 0
+      ? { $or: [{ lastAcpConversionAt: null }, { lastAcpConversionAt: { $lte: cooldownCutoff } }] }
+      : {}),
   };
   const inc = { cpBalance: -cost, acpEligibleCp: -cost, acpEarned: acp };
 

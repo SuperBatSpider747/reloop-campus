@@ -5,7 +5,12 @@ import { can } from '../config/permissions.js';
 import { ROLES } from '../config/constants.js';
 import { AppError } from '../utils/AppError.js';
 
-export const signToken = (user) => jwt.sign({ sub: String(user._id), role: user.role }, env.jwtSecret, { expiresIn: env.jwtExpiresIn });
+export const signToken = (user, opts = {}) =>
+  jwt.sign(
+    { sub: String(user._id), role: user.role, ...(opts.demo ? { demo: true } : {}) },
+    env.jwtSecret,
+    { expiresIn: opts.demo ? '2h' : env.jwtExpiresIn },
+  );
 
 export async function protect(req, _res, next) {
   const header = req.headers.authorization || '';
@@ -22,6 +27,12 @@ export async function protect(req, _res, next) {
   const user = await User.findById(payload.sub).select('name email role branch isActive avatar');
   if (!user || !user.isActive) throw new AppError('Account not found or suspended', 401);
   req.user = user;
+  req.isDemo = Boolean(payload.demo);
+
+  // Strict read-only guard for generic student demo preview sessions
+  if (req.isDemo && req.method !== 'GET') {
+    throw new AppError('Demo Preview is read-only — sign in or create a student account to make live changes 🌱', 403);
+  }
   next();
 }
 

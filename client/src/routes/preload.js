@@ -11,6 +11,7 @@ export const pageLoaders = {
   leaderboard: () => import('../pages/LeaderboardPage'),
   squads: () => import('../pages/SquadsPage'),
   forum: () => import('../pages/ForumPage'),
+  badges: () => import('../pages/BadgesPage'),
   help: () => import('../pages/HelpPage'),
   support: () => import('../pages/SupportPage'),
 };
@@ -26,6 +27,7 @@ export const LazyPages = {
   LeaderboardPage: lazy(pageLoaders.leaderboard),
   SquadsPage: lazy(pageLoaders.squads),
   ForumPage: lazy(pageLoaders.forum),
+  BadgesPage: lazy(pageLoaders.badges),
   HelpPage: lazy(pageLoaders.help),
   SupportPage: lazy(pageLoaders.support),
 };
@@ -38,6 +40,7 @@ const ROUTE_TO_LOADER = {
   '/branch': pageLoaders.branch,
   '/squads': pageLoaders.squads,
   '/forum': pageLoaders.forum,
+  '/badges': pageLoaders.badges,
   '/help': pageLoaders.help,
   '/support': pageLoaders.support,
 };

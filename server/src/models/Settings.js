@@ -40,8 +40,8 @@ const settingsSchema = new Schema(
       cpPerAcp: num(100),
       semesterCap: num(20),
       maxPerConversion: num(5),
-      cooldownHours: num(24),
-      minVerifiedActivities: num(3),
+      cooldownHours: num(0),
+      minVerifiedActivities: num(0),
       tiers: {
         type: [tierSchema],
         default: () => [

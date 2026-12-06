@@ -6,7 +6,7 @@ export function Card({ children, className = '', hover = false, ...rest }) {
   return (
     <div
       className={`bg-card border border-line rounded-2xl shadow-[var(--shadow-card)] ${
-        hover ? 'transition-all duration-200 hover:-translate-y-0.5 hover:border-eco/40 hover:shadow-md' : ''
+        hover ? 'transition-[transform,border-color,box-shadow] duration-150 hover:-translate-y-0.5 hover:border-eco/50 hover:shadow-lg' : ''
       } ${className}`}
       {...rest}
     >
@@ -57,7 +57,7 @@ export function Button({ children, variant = 'primary', size = 'md', className =
   return (
     <button
       disabled={disabled}
-      className={`inline-flex items-center justify-center font-semibold transition-all duration-150 cursor-pointer touch-manipulation disabled:opacity-50 disabled:cursor-not-allowed ${
+      className={`inline-flex items-center justify-center font-semibold transition-[transform,background-color,border-color,opacity] duration-150 cursor-pointer touch-manipulation disabled:opacity-50 disabled:cursor-not-allowed ${
         BTN_VARIANTS[variant] || BTN_VARIANTS.primary
       } ${sizes[size]} ${className}`}
       {...rest}

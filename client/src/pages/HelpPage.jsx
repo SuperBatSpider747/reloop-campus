@@ -27,9 +27,9 @@ const ROLE_GUIDES = {
         body: 'Don’t sweep solo! Join any existing Cleanup Squad with open spots (up to 10 members, all branches mixed) or start your own. Cleaning with 2+ squadmates unlocks a +15% Team Synergy CP boost and levels your squad up!',
       },
       {
-        title: '2. Spot Waste, Lock In & Show Your QR Pass (/waste)',
+        title: '2. Spot Waste, Admin Approval & QR Pass (/waste)',
         emoji: '🎫',
-        body: 'Upload a before-photo of campus litter. Urgent Hazards open a 60-min 2x CP SOS bounty. When you lock in, ReLoop generates a signed Event Check-In QR Pass (RLP-XXXXXX) — show it on-site so the organizer confirms you were really there, then upload your after-photo!',
+        body: 'Upload a before-photo of campus litter. New student spot reports are reviewed by Campus Admin first before going live to students & branch incharges. Once approved, lock in to receive your signed Event Check-In QR Pass (RLP-XXXXXX), show it on-site, and upload your after-photo!',
       },
       {
         title: '3. Trade Safely in the Recycle Store (/store)',
@@ -75,9 +75,9 @@ const ROLE_GUIDES = {
         body: 'Check incoming clothes/sealed food at the committee table. Approving credits formula CP to the student and automatically nudges the Campus Milestone Meter toward 24h Double-Points.',
       },
       {
-        title: '4. Trigger Branch SOS & Flag Fake/Duplicate Reports',
+        title: '4. Trigger Branch SOS (1 Active Timer at a Time) & Flag Duplicates',
         emoji: '🚨',
-        body: 'Escalate urgent hazards into a 60-min 2x SOS call to ping volunteers, or flag suspicious/duplicate posts straight to the Admin moderation queue.',
+        body: 'Escalate an approved urgent hazard into a 60-min 2x SOS call to ping volunteers — once an SOS timer is active, a new SOS cannot be triggered until the countdown finishes. You can also flag suspicious/duplicate posts straight to Admin moderation.',
       },
     ],
   },

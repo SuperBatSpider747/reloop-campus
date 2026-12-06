@@ -88,7 +88,9 @@ export function apiError(err, fallback = 'Something went sideways — try again'
   }
   if (data?.error?.message) return data.error.message;
   if (err?.response?.status === 500 && !data) {
-    return 'Backend API (port 5000) is not running — start "npm run dev" inside /server';
+    return import.meta.env.DEV
+      ? 'Backend API (port 5000) is not running — start "npm run dev" inside /server'
+      : 'Server is warming up or temporarily unreachable — please retry in a moment';
   }
   return err?.message || fallback;
 }

@@ -19,11 +19,28 @@ app.disable('x-powered-by');
 app.set('trust proxy', 1);
 app.set('etag', 'strong');
 
-app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+    contentSecurityPolicy: {
+      directives: {
+        ...helmet.contentSecurityPolicy.getDefaultDirectives(),
+        'img-src': ["'self'", 'data:', 'blob:', 'https:'],
+      },
+    },
+  }),
+);
 app.use(
   cors({
     origin: (origin, cb) => {
-      if (!origin || !env.isProd || env.clientOrigins.includes(origin)) return cb(null, true);
+      if (
+        !origin ||
+        !env.isProd ||
+        env.clientOrigins.includes(origin) ||
+        (process.env.RENDER_EXTERNAL_URL && origin === process.env.RENDER_EXTERNAL_URL)
+      ) {
+        return cb(null, true);
+      }
       cb(null, false);
     },
     credentials: true,
@@ -35,10 +52,35 @@ app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: false }));
 app.use(sanitize);
 
-// Friendly API status page at root (instead of a confusing 404 when opening localhost:5000)
-app.get('/', (_req, res) => {
-  const clientUrl = env.clientOrigins[0] || 'http://localhost:5173';
-  res.type('html').send(`<!doctype html>
+app.use('/uploads', express.static(env.uploadDir, { maxAge: '7d', etag: true }));
+app.use('/api', requestTelemetry, bustCacheOnMutation, apiLimiter, routes);
+
+// Production single-host deploy: serve built React SPA when client/dist exists
+const clientDist = path.resolve(env.serverRoot, '../client/dist');
+const hasClientBuild = env.isProd && fs.existsSync(path.join(clientDist, 'index.html'));
+
+if (hasClientBuild) {
+  app.use(
+    express.static(clientDist, {
+      maxAge: '7d',
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith('index.html')) {
+          res.setHeader('Cache-Control', 'no-cache');
+        } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        }
+      },
+    }),
+  );
+  app.get(/^(?!\/api|\/uploads).*/, (_req, res) => {
+    res.setHeader('Cache-Control', 'no-cache');
+    res.sendFile(path.join(clientDist, 'index.html'));
+  });
+} else {
+  // Friendly dev API status page at root when running backend standalone on localhost:5000
+  app.get('/', (_req, res) => {
+    const clientUrl = env.clientOrigins[0] || 'http://localhost:5173';
+    res.type('html').send(`<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
@@ -72,17 +114,6 @@ app.get('/', (_req, res) => {
   </div>
 </body>
 </html>`);
-});
-
-app.use('/uploads', express.static(env.uploadDir, { maxAge: '7d', etag: true }));
-app.use('/api', requestTelemetry, bustCacheOnMutation, apiLimiter, routes);
-
-// Production single-host deploy: automatically serve built React SPA if client/dist exists
-const clientDist = path.resolve(env.serverRoot, '../client/dist');
-if (env.isProd && fs.existsSync(path.join(clientDist, 'index.html'))) {
-  app.use(express.static(clientDist, { maxAge: '7d' }));
-  app.get(/^(?!\/api|\/uploads).*/, (_req, res) => {
-    res.sendFile(path.join(clientDist, 'index.html'));
   });
 }
 

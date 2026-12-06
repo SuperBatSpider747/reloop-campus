@@ -171,6 +171,10 @@ export default function BranchDashboard() {
   const pendingTotal = (data.queue.pendingCleanups?.length || 0) + (data.queue.pendingCharity?.length || 0);
   const ownedZones = (data.turf || []).filter((z) => z.ours);
   const maxTrend = Math.max(1, ...(data.weeklyTrend || []).map((w) => w.cp));
+  const activeBranchSos = (data.queue.liveSos || [])[0] || null;
+  const activeSosMins = activeBranchSos?.expiresAt
+    ? Math.max(1, Math.ceil((new Date(activeBranchSos.expiresAt) - Date.now()) / 60000))
+    : 0;
 
   return (
     <div className="space-y-5">
@@ -207,8 +211,15 @@ export default function BranchDashboard() {
             </div>
           </div>
 
-          <Button variant="urgent" onClick={() => setSosModalOpen(true)} className="w-full md:w-auto">
-            <Siren className="w-4 h-4" /> {t('triggerSos')}
+          <Button
+            variant="urgent"
+            disabled={Boolean(activeBranchSos)}
+            onClick={() => setSosModalOpen(true)}
+            className="w-full md:w-auto"
+            title={activeBranchSos ? `SOS already active (${activeSosMins}m left)` : t('triggerSos')}
+          >
+            <Siren className="w-4 h-4" />
+            {activeBranchSos ? `SOS Active (${activeSosMins}m left)` : t('triggerSos')}
           </Button>
         </div>
 
@@ -276,6 +287,44 @@ export default function BranchDashboard() {
                 </div>
 
                 <BeforeAfterSlider beforeSrc={rep.photo} afterSrc={rep.proofPhoto} />
+
+                {/* Full Participant Roster */}
+                <div className="rounded-xl bg-canvas border border-line p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-xs font-extrabold text-ink flex items-center gap-1.5">
+                      <Users className="w-3.5 h-3.5 text-eco" />
+                      Participants ({rep.squad?.length || 0}) — Receiving CP Credit
+                    </span>
+                    {rep.reporter?.name && (
+                      <span className="text-[11px] text-muted">
+                        Spotted by <strong className="text-ink">{rep.reporter.name}</strong>
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {(rep.squad || []).map((m, idx) => {
+                      const u = m.user || {};
+                      return (
+                        <div
+                          key={u._id || idx}
+                          className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-card border border-line text-xs"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-extrabold text-ink truncate">{u.name || `Volunteer #${idx + 1}`}</span>
+                              {u.branch && <Pill tone="neutral" className="!text-[10px] !py-0.5">{u.branch}</Pill>}
+                              {m.isLeader && <Pill tone="lime" className="!text-[10px] !py-0.5">★ Leader</Pill>}
+                            </div>
+                            {u.email && <p className="text-[10px] text-muted truncate mt-0.5">{u.email}</p>}
+                          </div>
+                          <Pill tone={m.checkedInAt ? 'eco' : 'neutral'} className="!text-[10px] shrink-0">
+                            {m.checkedInAt ? '✓ QR Verified' : 'Joined'}
+                          </Pill>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
 
                 {rep.proofNote && (
                   <p className="text-xs bg-canvas border border-line rounded-xl px-3 py-2 text-ink">

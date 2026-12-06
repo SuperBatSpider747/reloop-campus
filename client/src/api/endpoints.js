@@ -10,6 +10,7 @@ export const metaApi = {
 export const authApi = {
   login: (body) => unwrap(api.post('/auth/login', body)),
   register: (body) => unwrap(api.post('/auth/register', body)),
+  demoStudent: () => unwrap(api.post('/auth/demo-student')),
   me: () => unwrap(api.get('/auth/me')),
 };
 
@@ -43,6 +44,7 @@ export const reportsApi = {
   activeSos: () => cachedGet('/reports/sos/active', { ttlMs: 8000 }),
   glowUps: (params) => cachedGet('/reports/feed/glowups', { params, ttlMs: 15000 }),
   create: (formData) => unwrap(api.post('/reports', formData, { headers: { 'Content-Type': 'multipart/form-data' } })),
+  approveSpot: (id, body) => unwrap(api.post(`/reports/${id}/approve-spot`, body)),
   join: (id, body) => unwrap(api.post(`/reports/${id}/join`, typeof body === 'string' ? { squadName: body } : body || {})),
   leave: (id) => unwrap(api.post(`/reports/${id}/leave`)),
   checkIn: (id, code) => unwrap(api.post(`/reports/${id}/checkin`, { code })),

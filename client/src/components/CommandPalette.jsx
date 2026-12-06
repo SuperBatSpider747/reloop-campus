@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  Award,
   Building2,
   CornerDownLeft,
   Gift,
@@ -48,6 +49,9 @@ export default function CommandPalette({ open, onClose }) {
       { id: 'squads', group: 'Navigate', label: 'Cleanup Squads', hint: 'Apply & team up (+15% Synergy CP)', icon: Users, path: '/squads', run: () => navigate('/squads') },
       { id: 'store', group: 'Navigate', label: t('navStore'), hint: 'Drop of the Day, steals & escrow', icon: ShoppingBag, path: '/store', run: () => navigate('/store') },
       { id: 'charity', group: 'Navigate', label: t('navCharity'), hint: 'Milestone meter & donations', icon: Gift, path: '/charity', run: () => navigate('/charity') },
+      ...(user.role === 'student'
+        ? [{ id: 'badges', group: 'Navigate', label: 'Badge Garden & Aura Titles 🌿', hint: 'Eco rank, XP & bloomed badges', icon: Award, path: '/badges', run: () => navigate('/badges') }]
+        : []),
       { id: 'forum', group: 'Navigate', label: 'Eco Lounge Forum', hint: 'Public chat, ideas & shoutouts', icon: MessageCircle, path: '/forum', run: () => navigate('/forum') },
       { id: 'ranks', group: 'Navigate', label: t('navRanks'), hint: 'Turf map & podiums', icon: Trophy, path: '/leaderboard', run: () => navigate('/leaderboard') },
       ...(user.role !== 'admin'

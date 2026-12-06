@@ -93,16 +93,37 @@ function TurfMapSvg({ zones, selectedId, onSelect, isDark }) {
 }
 
 function Podium({ entries, type }) {
-  // Visual order: #2 left, #1 center tall, #3 right
+  // Flashy Olympic-style Podium: #2 Silver left, #1 Gold Crown center tall, #3 Bronze right
   const slots = [
-    { idx: 1, height: 'h-24', medal: '🥈', ring: 'border-gray-300 bg-gradient-to-b from-gray-50 to-white' },
-    { idx: 0, height: 'h-32', medal: '👑', ring: 'border-amber-300 bg-gradient-to-b from-amber-50/90 to-white shadow-md' },
-    { idx: 2, height: 'h-20', medal: '🥉', ring: 'border-orange-200 bg-gradient-to-b from-orange-50/70 to-white' },
+    {
+      idx: 1,
+      rank: '#2',
+      height: 'h-28',
+      medal: '🥈',
+      ring: 'border-slate-300/70 bg-gradient-to-b from-slate-200/70 via-white to-slate-100/50 dark:from-slate-700/60 dark:via-card dark:to-slate-800/40 shadow-sm',
+      badge: 'bg-slate-600 text-white',
+    },
+    {
+      idx: 0,
+      rank: '#1',
+      height: 'h-36',
+      medal: '👑',
+      ring: 'border-amber-400/80 ring-2 ring-amber-400/35 bg-gradient-to-b from-amber-300/50 via-amber-100/40 to-white dark:from-amber-500/30 dark:via-amber-900/20 dark:to-card shadow-lg',
+      badge: 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-sm',
+    },
+    {
+      idx: 2,
+      rank: '#3',
+      height: 'h-24',
+      medal: '🥉',
+      ring: 'border-orange-300/70 bg-gradient-to-b from-orange-200/60 via-white to-orange-50/40 dark:from-orange-900/35 dark:via-card dark:to-orange-950/20 shadow-sm',
+      badge: 'bg-orange-600 text-white',
+    },
   ];
 
   return (
-    <div className="grid grid-cols-3 gap-3 items-end pt-4">
-      {slots.map(({ idx, height, medal, ring }) => {
+    <div className="grid grid-cols-3 gap-3 sm:gap-4 items-end pt-5 pb-1">
+      {slots.map(({ idx, rank, height, medal, ring, badge }) => {
         const row = entries[idx];
         if (!row) return <div key={idx} />;
         const title = type === 'branch' ? row.code : type === 'squad' ? row.squadName : row.name;
@@ -116,14 +137,19 @@ function Podium({ entries, type }) {
         const color = row.color || row.branchColor || '#16A34A';
 
         return (
-          <div key={idx} className="flex flex-col items-center text-center">
-            <span className="text-xl mb-1">{medal}</span>
-            <AvatarSticker name={title} color={color} size={idx === 0 ? 'lg' : 'md'} />
+          <div key={idx} className="flex flex-col items-center text-center group">
+            <span className={`text-2xl mb-1 ${idx === 0 ? 'animate-float' : ''}`}>{medal}</span>
+            <div className={`rounded-full p-0.5 ${idx === 0 ? 'bg-gradient-to-tr from-amber-400 via-lime to-eco shadow-md' : ''}`}>
+              <AvatarSticker name={title} color={color} size={idx === 0 ? 'lg' : 'md'} />
+            </div>
             <p className="text-xs sm:text-sm font-extrabold text-ink mt-2 line-clamp-1">{title}</p>
-            <p className="text-[10px] font-semibold text-eco-dark line-clamp-1">{subtitle}</p>
-            <div className={`mt-2 w-full ${height} rounded-t-2xl border ${ring} flex flex-col items-center justify-center p-2`}>
-              <span className="text-base sm:text-lg font-extrabold text-ink tabular-nums">{score?.toLocaleString()}</span>
-              <span className="text-[10px] font-bold uppercase text-muted">
+            <p className="text-[10px] font-bold text-eco-dark line-clamp-1">{subtitle}</p>
+            <div className={`mt-2.5 w-full ${height} rounded-t-2xl border ${ring} flex flex-col items-center justify-center p-2 relative transition-transform duration-200 group-hover:-translate-y-1`}>
+              <span className={`absolute -top-2.5 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${badge}`}>
+                {rank}
+              </span>
+              <span className="text-lg sm:text-2xl font-extrabold text-ink tabular-nums">{score?.toLocaleString()}</span>
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-muted">
                 {type === 'branch' ? row._unit : 'CP'}
               </span>
             </div>

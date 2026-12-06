@@ -12,8 +12,8 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { forumApi } from '../api/endpoints';
 import { apiError } from '../api/client';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import Mascot from '../components/Mascot';
-import ThoughtNote from '../components/ThoughtNote';
 import { AvatarSticker, Button, Card, EmptyState, Modal, Pill, Skeleton, timeAgo } from '../components/UI';
 
 const CHANNELS = [
@@ -25,6 +25,9 @@ const CHANNELS = [
   { id: 'shoutouts', label: 'Shoutouts', emoji: '🌸' },
 ];
 
+const LOUNGE_EMOJIS = ['🌱', '🌿', '🌸', '🌻', '♻️', '🌍', '🔥', '🎉', '💪', '👏', '🙌', '✨', '💡', '🤝', '📣', '🧹', '🛍️', '🎁', '💚', '🏆'];
+const QUICK_REPLY_EMOJIS = ['🌿', '🔥', '👏', '💚', '🎉', '🙌', '✨', '🧹'];
+
 export default function ForumPage() {
   const { user } = useAuth();
   const toast = useToast();
@@ -33,6 +36,7 @@ export default function ForumPage() {
   const [posts, setPosts] = useState([]);
   const [channel, setChannel] = useState('');
   const [q, setQ] = useState('');
+  const debouncedQ = useDebouncedValue(q, 220);
   const [loading, setLoading] = useState(true);
   const [replyDrafts, setReplyDrafts] = useState({});
   const [expanded, setExpanded] = useState({});
@@ -44,14 +48,14 @@ export default function ForumPage() {
 
   const load = useCallback(async () => {
     try {
-      const res = await forumApi.list({ channel: channel || undefined, q: q || undefined, limit: 30 });
+      const res = await forumApi.list({ channel: channel || undefined, q: debouncedQ || undefined, limit: 30 });
       setPosts(res.data || []);
     } catch (err) {
       toast.error('Could not load Eco Lounge', apiError(err));
     } finally {
       setLoading(false);
     }
-  }, [channel, q, toast]);
+  }, [channel, debouncedQ, toast]);
 
   useEffect(() => {
     load();
@@ -79,6 +83,14 @@ export default function ForumPage() {
   }
 
   async function handleCheer(id) {
+    // Optimistic 0ms heart toggle
+    setPosts((prev) =>
+      prev.map((p) =>
+        p._id === id
+          ? { ...p, cheeredByMe: !p.cheeredByMe, cheerCount: Math.max(0, (p.cheerCount ?? 0) + (p.cheeredByMe ? -1 : 1)) }
+          : p,
+      ),
+    );
     try {
       const res = await forumApi.cheer(id);
       setPosts((prev) =>
@@ -86,6 +98,7 @@ export default function ForumPage() {
       );
     } catch (err) {
       toast.error('Cheer failed', apiError(err));
+      load();
     }
   }
 
@@ -124,10 +137,6 @@ export default function ForumPage() {
 
   return (
     <div className="space-y-5">
-      <ThoughtNote id="forum-tip" emoji="🌸" title="Eco Lounge">
-        This is a shared campus space for every branch — rally a cleanup crew, pitch green campus ideas, ask for textbooks, or celebrate someone’s kindness!
-      </ThoughtNote>
-
       {/* Lounge Hero */}
       <Card className="p-5 sm:p-6 bg-gradient-to-r from-white via-white to-eco-soft/45 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-3.5">
@@ -291,6 +300,19 @@ export default function ForumPage() {
                         <p className="text-ink/90 mt-1 leading-relaxed">{rep.body}</p>
                       </div>
                     ))}
+                    <div className="flex items-center gap-1 flex-wrap">
+                      {QUICK_REPLY_EMOJIS.map((em) => (
+                        <button
+                          key={em}
+                          type="button"
+                          onClick={() => setReplyDrafts((d) => ({ ...d, [post._id]: `${d[post._id] || ''}${em}` }))}
+                          className="w-7 h-7 rounded-lg bg-canvas border border-line hover:border-eco/50 hover:scale-110 transition-all text-sm flex items-center justify-center cursor-pointer"
+                          title={`Insert ${em}`}
+                        >
+                          {em}
+                        </button>
+                      ))}
+                    </div>
                     <form onSubmit={(e) => handleReply(e, post._id)} className="flex gap-2">
                       <input
                         value={replyDrafts[post._id] || ''}
@@ -349,6 +371,22 @@ export default function ForumPage() {
             placeholder="Share your idea, rally a squad, or shout someone out!"
             className="w-full px-3.5 py-2.5 rounded-xl border border-line bg-canvas text-sm"
           />
+          <div className="space-y-1.5">
+            <p className="text-[11px] font-bold text-muted">Tap to add emojis to your post:</p>
+            <div className="flex flex-wrap gap-1.5 p-2 rounded-xl bg-canvas border border-line">
+              {LOUNGE_EMOJIS.map((em) => (
+                <button
+                  key={em}
+                  type="button"
+                  onClick={() => setForm((p) => ({ ...p, body: `${p.body}${em}` }))}
+                  className="w-8 h-8 rounded-lg bg-white border border-line hover:border-eco hover:scale-110 transition-all text-base flex items-center justify-center cursor-pointer"
+                  title={`Add ${em}`}
+                >
+                  {em}
+                </button>
+              ))}
+            </div>
+          </div>
           <input
             value={form.tagsText}
             onChange={(e) => setForm((p) => ({ ...p, tagsText: e.target.value }))}

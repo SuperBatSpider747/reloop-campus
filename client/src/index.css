@@ -5,11 +5,11 @@
   --font-sans: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-body: "Inter", ui-sans-serif, system-ui, sans-serif;
 
-  --color-canvas: #FAF9F6;
+  --color-canvas: #F6F8F4;
   --color-card: #FFFFFF;
-  --color-line: #E5E7EB;
-  --color-ink: #111827;
-  --color-muted: #6B7280;
+  --color-line: #DFE6DC;
+  --color-ink: #101A14;
+  --color-muted: #5C6B61;
 
   --color-eco: #16A34A;
   --color-eco-dark: #15803D;
@@ -23,18 +23,18 @@
 
   --radius-bento: 1.25rem;
   --radius-pill: 999px;
-  --shadow-card: 0 1px 2px rgb(17 24 39 / 0.04), 0 8px 24px -14px rgb(17 24 39 / 0.12);
-  --shadow-pop: 0 14px 30px -14px rgb(22 163 74 / 0.35);
+  --shadow-card: 0 2px 6px rgb(16 26 20 / 0.05), 0 12px 28px -16px rgb(16 26 20 / 0.16);
+  --shadow-pop: 0 14px 30px -14px rgb(22 163 74 / 0.38);
 }
 
 /* Compatible Dark Mode Theme Tokens */
 html.dark {
   color-scheme: dark;
-  --color-canvas: #0B110E;
-  --color-card: #131C17;
-  --color-line: #233129;
+  --color-canvas: #09100C;
+  --color-card: #121D17;
+  --color-line: #283A30;
   --color-ink: #F2F7F4;
-  --color-muted: #98A89F;
+  --color-muted: #9DB0A5;
 
   --color-eco: #22C55E;
   --color-eco-dark: #4ADE80;
@@ -139,6 +139,42 @@ html.dark .keep-dark {
 }
 html.dark .keep-dark .bg-white\/10 {
   background-color: rgb(255 255 255 / 0.08);
+}
+
+/* Crisp Dark Mode form inputs & Chrome autofill contrast */
+html.dark input:not([type="range"]):not([type="checkbox"]):not([type="radio"]),
+html.dark textarea,
+html.dark select {
+  background-color: #16211B !important;
+  color: #F2F7F4 !important;
+  border-color: #2A3B31;
+  caret-color: #4ADE80;
+}
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #7E9186;
+}
+html.dark input:focus:not([type="range"]):not([type="checkbox"]):not([type="radio"]),
+html.dark textarea:focus,
+html.dark select:focus {
+  background-color: #1B2821 !important;
+  border-color: #22C55E;
+}
+html.dark input:-webkit-autofill,
+html.dark input:-webkit-autofill:hover,
+html.dark input:-webkit-autofill:focus,
+html.dark textarea:-webkit-autofill,
+html.dark select:-webkit-autofill {
+  -webkit-box-shadow: 0 0 0 1000px #16211B inset !important;
+  -webkit-text-fill-color: #F2F7F4 !important;
+  caret-color: #4ADE80 !important;
+  transition: background-color 9999s ease-out 0s;
+}
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px #F8FAF8 inset;
+  -webkit-text-fill-color: #111827;
 }
 
 .tabular-nums {

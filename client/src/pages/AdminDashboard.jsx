@@ -4,8 +4,10 @@ import {
   CheckCircle2,
   Coins,
   Flag,
+  Gift,
   Inbox,
   PackageCheck,
+  QrCode,
   RefreshCw,
   Search,
   Send,
@@ -15,6 +17,7 @@ import {
   Sparkles,
   Star,
   Users,
+  XCircle,
   Zap,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -22,17 +25,30 @@ import { useToast } from '../context/ToastContext';
 import { usePrefs } from '../context/PreferencesContext';
 import { adminApi, charityApi, reportsApi, storeApi, supportApi } from '../api/endpoints';
 import { apiError } from '../api/client';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import AdminMonitoringPanel from '../components/AdminMonitoringPanel';
-import { Button, Card, Modal, Pill, Skeleton, timeAgo } from '../components/UI';
+import BeforeAfterSlider from '../components/BeforeAfterSlider';
+import { Button, Card, EmptyState, Modal, Pill, Skeleton, timeAgo } from '../components/UI';
 
-const TABS = [
-  { id: 'monitor', label: 'Monitor & Logins', icon: Activity },
-  { id: 'tickets', label: 'Queries & Reports', icon: Inbox },
-  { id: 'rules', label: 'Rule Tuner', icon: Settings2 },
-  { id: 'charity', label: 'NGO Batches', icon: PackageCheck },
-  { id: 'moderation', label: 'Moderation & Drops', icon: Flag },
-  { id: 'users', label: 'Users & RBAC', icon: Users },
-  { id: 'ledger', label: 'Immutable Ledger', icon: ShieldCheck },
+const TAB_GROUPS = [
+  {
+    group: 'Live Operations',
+    tabs: [
+      { id: 'monitor', label: 'Monitor & Logins', icon: Activity },
+      { id: 'verify', label: 'Approvals Hub', icon: CheckCircle2 },
+      { id: 'tickets', label: 'Queries & Reports', icon: Inbox },
+      { id: 'charity', label: 'NGO Batches', icon: PackageCheck },
+    ],
+  },
+  {
+    group: 'Governance & Audit',
+    tabs: [
+      { id: 'rules', label: 'Rule Tuner', icon: Settings2 },
+      { id: 'moderation', label: 'Moderation & Drops', icon: Flag },
+      { id: 'users', label: 'Users & RBAC', icon: Users },
+      { id: 'ledger', label: 'Immutable Ledger', icon: ShieldCheck },
+    ],
+  },
 ];
 
 export default function AdminDashboard() {
@@ -49,6 +65,7 @@ export default function AdminDashboard() {
   const [storeItems, setStoreItems] = useState([]);
   const [users, setUsers] = useState([]);
   const [userQuery, setUserQuery] = useState('');
+  const debouncedUserQuery = useDebouncedValue(userQuery, 220);
   const [ledger, setLedger] = useState([]);
   const [ledgerFilter, setLedgerFilter] = useState({ type: '', branch: '' });
   const [auditResult, setAuditResult] = useState(null);
@@ -60,16 +77,25 @@ export default function AdminDashboard() {
   const [tickets, setTickets] = useState([]);
   const [openTicketCount, setOpenTicketCount] = useState(0);
   const [ticketReplies, setTicketReplies] = useState({});
+  const [pendingSpots, setPendingSpots] = useState([]);
+  const [pendingCleanups, setPendingCleanups] = useState([]);
+  const [pendingCharity, setPendingCharity] = useState([]);
+  const [approvalSubTab, setApprovalSubTab] = useState('spots'); // spots | cleanups | charity
+  const [qrInputs, setQrInputs] = useState({});
+  const [verifyBusyId, setVerifyBusyId] = useState(null);
 
   const loadCore = useCallback(async () => {
     try {
-      const [ov, st, bt, fl, si, tk] = await Promise.all([
+      const [ov, st, bt, fl, si, tk, ps, pc, pd] = await Promise.all([
         adminApi.overview(),
         adminApi.getSettings(),
         charityApi.batches(),
         adminApi.flaggedReports(),
         storeApi.list({ limit: 20 }),
         supportApi.listAll({ limit: 50 }),
+        reportsApi.list({ status: 'awaiting_approval', limit: 30 }),
+        reportsApi.list({ status: 'pending_verification', limit: 30 }),
+        charityApi.list({ status: 'logged', limit: 30 }),
       ]);
       setOverview(ov.data);
       setSettings(st.data);
@@ -78,12 +104,92 @@ export default function AdminDashboard() {
       setStoreItems(si.data || []);
       setTickets(tk.data || []);
       setOpenTicketCount(tk.meta?.openCount ?? 0);
+      setPendingSpots(ps.data || []);
+      setPendingCleanups(pc.data || []);
+      setPendingCharity(pd.data || []);
     } catch (err) {
       toast.error('Failed to load admin console', apiError(err));
     } finally {
       setLoading(false);
     }
   }, [toast]);
+
+  async function handleApproveSpot(reportId, approve) {
+    setVerifyBusyId(reportId);
+    try {
+      const res = await reportsApi.approveSpot(reportId, {
+        approve,
+        note: approve ? 'Spot verified & published by Campus Admin' : 'Spot report rejected — please provide a clear photo & campus zone',
+      });
+      if (approve) {
+        toast.celebrate(
+          res.data?.sosActivated ? 'Spot Approved & 2× SOS LIVE! 🚨' : 'Waste Spot Approved & Published! 🌿',
+          res.data?.sosSkippedReason || 'Now visible to students & branch incharges for cleanup.',
+        );
+      } else {
+        toast.info('Spot report rejected', 'Reporter has been notified.');
+      }
+      setPendingSpots((prev) => prev.filter((r) => r._id !== reportId));
+      adminApi.overview().then((ov) => setOverview(ov.data)).catch(() => {});
+    } catch (err) {
+      toast.error('Spot approval failed', apiError(err));
+    } finally {
+      setVerifyBusyId(null);
+    }
+  }
+
+  async function handleVerifyCleanup(reportId, approve) {
+    setVerifyBusyId(reportId);
+    try {
+      await reportsApi.verify(reportId, {
+        approve,
+        note: approve ? 'Verified by Campus Admin' : 'Please upload a clearer after-cleanup photo',
+      });
+      toast.celebrate(
+        approve ? 'Cleanup approved & CP credited! 🌿' : 'Proof sent back for a redo',
+        approve ? 'Formula CP, Weekly Combo, Turf & HMAC ledger updated.' : 'Squad notified.',
+      );
+      setPendingCleanups((prev) => prev.filter((r) => r._id !== reportId));
+      adminApi.overview().then((ov) => setOverview(ov.data)).catch(() => {});
+    } catch (err) {
+      toast.error('Verification failed', apiError(err));
+    } finally {
+      setVerifyBusyId(null);
+    }
+  }
+
+  async function handleCheckInQr(reportId) {
+    const code = (qrInputs[reportId] || '').trim();
+    if (!code) return toast.error('Enter the volunteer QR code (e.g. RLP-XXXXXX)');
+    setVerifyBusyId(reportId);
+    try {
+      await reportsApi.checkIn(reportId, code);
+      toast.celebrate('Volunteer QR Verified! 🎫', `Attendance confirmed for ${code.toUpperCase()}.`);
+      setQrInputs((p) => ({ ...p, [reportId]: '' }));
+      await loadCore();
+    } catch (err) {
+      toast.error('QR check-in failed', apiError(err));
+    } finally {
+      setVerifyBusyId(null);
+    }
+  }
+
+  async function handleVerifyCharity(dropId, approve) {
+    setVerifyBusyId(dropId);
+    try {
+      await charityApi.verify(dropId, { approve });
+      toast.celebrate(
+        approve ? 'Charity drop verified! 🎁' : 'Drop rejected',
+        approve ? 'Donor CP credited & Campus Milestone Meter advanced.' : 'Donor notified.',
+      );
+      setPendingCharity((prev) => prev.filter((d) => d._id !== dropId));
+      adminApi.overview().then((ov) => setOverview(ov.data)).catch(() => {});
+    } catch (err) {
+      toast.error('Charity action failed', apiError(err));
+    } finally {
+      setVerifyBusyId(null);
+    }
+  }
 
   async function handleTicketRespond(ticketId, status) {
     try {
@@ -100,12 +206,12 @@ export default function AdminDashboard() {
 
   const loadUsers = useCallback(async () => {
     try {
-      const res = await adminApi.users({ q: userQuery || undefined, limit: 40 });
+      const res = await adminApi.users({ q: debouncedUserQuery || undefined, limit: 40 });
       setUsers(res.data || []);
     } catch (err) {
       toast.error('Could not load users', apiError(err));
     }
-  }, [userQuery, toast]);
+  }, [debouncedUserQuery, toast]);
 
   const loadLedger = useCallback(async () => {
     try {
@@ -220,6 +326,16 @@ export default function AdminDashboard() {
     }
   }
 
+  async function handleRemoveStoreItem(item) {
+    try {
+      await storeApi.remove(item._id);
+      toast.info('Listing removed', `"${item.title}" removed from Recycle Store.`);
+      await loadCore();
+    } catch (err) {
+      toast.error('Could not remove listing', apiError(err));
+    }
+  }
+
   async function handleRoleChange(u, role, branch) {
     try {
       await adminApi.updateRole(u._id, { role, branch: role === 'admin' ? null : branch || u.branch || 'CSE' });
@@ -310,31 +426,295 @@ export default function AdminDashboard() {
         </div>
       </Card>
 
-      {/* Tabs — swipeable pill row on phone */}
-      <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1 -mx-1 px-1">
-        {TABS.map(({ id, label, icon: Icon }) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setTab(id)}
-            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold border whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-              tab === id ? 'bg-ink text-white border-ink shadow-xs' : 'bg-white text-muted border-line hover:text-ink'
-            }`}
-          >
-            <Icon className="w-4 h-4" />
-            {label}
-            {id === 'moderation' && flagged.length > 0 && (
-              <span className="px-1.5 py-0.5 rounded-full bg-urgent text-white text-[10px]">{flagged.length}</span>
-            )}
-            {id === 'tickets' && openTicketCount > 0 && (
-              <span className="px-1.5 py-0.5 rounded-full bg-hot text-white text-[10px]">{openTicketCount}</span>
-            )}
-          </button>
+      {/* Organized 2-Group Navigation Grid — all 8 tabs fully visible with zero clipping */}
+      <Card className="p-3.5 sm:p-4 space-y-3">
+        {TAB_GROUPS.map((grp) => (
+          <div key={grp.group} className="space-y-1.5">
+            <p className="text-[10px] font-extrabold uppercase tracking-wider text-muted px-1">{grp.group}</p>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+              {grp.tabs.map(({ id, label, icon: Icon }) => {
+                const approvalCount = pendingSpots.length + pendingCleanups.length + pendingCharity.length;
+                const badgeCount =
+                  id === 'verify'
+                    ? approvalCount
+                    : id === 'moderation'
+                      ? flagged.length
+                      : id === 'tickets'
+                        ? openTicketCount
+                        : 0;
+                const badgeTone =
+                  id === 'verify' ? 'bg-eco text-white' : id === 'moderation' ? 'bg-urgent text-white' : 'bg-hot text-white';
+
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setTab(id)}
+                    className={`flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                      tab === id
+                        ? 'bg-ink text-white border-ink shadow-xs'
+                        : 'bg-canvas/70 text-ink border-line hover:border-eco/50 hover:bg-white'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-2 min-w-0">
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <span className="truncate">{label}</span>
+                    </span>
+                    {badgeCount > 0 && (
+                      <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${badgeTone}`}>
+                        {badgeCount}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         ))}
-      </div>
+      </Card>
 
       {/* TAB 0: LIVE WEBSITE MONITOR & LOGIN TELEMETRY */}
       {tab === 'monitor' && <AdminMonitoringPanel />}
+
+      {/* TAB 0.25: ORGANIZED 3-CATEGORY APPROVALS HUB */}
+      {tab === 'verify' && (
+        <div className="space-y-4">
+          <Card className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex flex-wrap gap-2">
+              {[
+                { id: 'spots', label: '1. New Spot Reports', count: pendingSpots.length, tone: 'bg-hot text-white' },
+                { id: 'cleanups', label: '2. Cleanup Proofs', count: pendingCleanups.length, tone: 'bg-eco text-white' },
+                { id: 'charity', label: '3. Charity Drops', count: pendingCharity.length, tone: 'bg-ink text-white' },
+              ].map((st) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  onClick={() => setApprovalSubTab(st.id)}
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                    approvalSubTab === st.id
+                      ? 'bg-eco text-white border-eco shadow-xs'
+                      : 'bg-canvas text-ink border-line hover:border-eco/45'
+                  }`}
+                >
+                  {st.label}
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                      approvalSubTab === st.id ? 'bg-white/25 text-white' : st.tone
+                    }`}
+                  >
+                    {st.count}
+                  </span>
+                </button>
+              ))}
+            </div>
+            <Button size="sm" variant="outline" onClick={loadCore}>
+              <RefreshCw className="w-3.5 h-3.5" /> Refresh Queues
+            </Button>
+          </Card>
+
+          {/* SUB-TAB 1: NEW WASTE SPOT REPORT APPROVALS */}
+          {approvalSubTab === 'spots' && (
+            <div className="space-y-4">
+              {pendingSpots.length === 0 ? (
+                <EmptyState
+                  mood="happy"
+                  title="No new waste spot reports waiting!"
+                  body="When a student submits a new waste spot on /waste, it arrives here for Admin verification before becoming visible to students & branch incharges."
+                />
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {pendingSpots.map((r) => (
+                    <Card key={r._id} className="overflow-hidden flex flex-col justify-between">
+                      <div>
+                        <div className="aspect-[16/10] bg-canvas relative overflow-hidden">
+                          <img src={r.photo} alt={r.title} className="w-full h-full object-cover" />
+                          <div className="absolute top-3 left-3 flex gap-1.5 flex-wrap">
+                            <Pill tone="hot">Awaiting Admin Approval</Pill>
+                            <Pill tone={r.priority === 'Urgent Hazard' ? 'urgent' : 'neutral'}>{r.priority}</Pill>
+                          </div>
+                        </div>
+                        <div className="p-4 space-y-2">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <Pill tone="eco">{r.branch || 'Campus'}</Pill>
+                            <Pill tone="neutral">{r.zone}</Pill>
+                            <span className="text-[11px] text-muted">· {timeAgo(r.createdAt)}</span>
+                          </div>
+                          <h4 className="font-extrabold text-ink">{r.title}</h4>
+                          {r.description && <p className="text-xs text-muted">{r.description}</p>}
+                          <p className="text-xs text-muted">
+                            Reported by <strong className="text-ink">{r.reporter?.name || 'Student'}</strong>
+                            {r.landmark ? ` · Landmark: ${r.landmark}` : ''}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="px-4 pb-4 flex flex-wrap gap-2">
+                        <Button className="flex-1" disabled={verifyBusyId === r._id} onClick={() => handleApproveSpot(r._id, true)}>
+                          <CheckCircle2 className="w-4 h-4" /> Approve &amp; Publish
+                        </Button>
+                        <Button variant="outline" disabled={verifyBusyId === r._id} onClick={() => handleApproveSpot(r._id, false)}>
+                          <XCircle className="w-4 h-4" /> Reject
+                        </Button>
+                      </div>
+                    </Card>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* SUB-TAB 2: CLEANUP PROOF VERIFICATION QUEUE */}
+          {approvalSubTab === 'cleanups' && (
+            <div className="space-y-4">
+              {pendingCleanups.length === 0 ? (
+                <EmptyState
+                  mood="happy"
+                  title="All campus cleanups are verified!"
+                  body="When a squad finishes an approved cleanup and uploads an after-photo, it appears here for Before/After & QR verification."
+                />
+              ) : (
+                pendingCleanups.map((r) => {
+                  const checkedCount = (r.squad || []).filter((m) => m.checkedInAt).length;
+                  return (
+                    <Card key={r._id} className="p-4 sm:p-5 space-y-3.5">
+                      <div className="flex items-start justify-between gap-2 flex-wrap">
+                        <div>
+                          <div className="flex items-center gap-1.5 flex-wrap mb-1">
+                            <Pill tone="eco">{r.resolvedByBranch || r.branch || 'Campus'}</Pill>
+                            <Pill tone={r.isSos ? 'urgent' : 'neutral'}>{r.priority}</Pill>
+                            <Pill tone="neutral">{r.zone}</Pill>
+                            {checkedCount > 0 && <Pill tone="lime">🎫 {checkedCount}/{r.squad?.length || 0} QR Verified</Pill>}
+                          </div>
+                          <h4 className="font-extrabold text-ink">{r.title}</h4>
+                          <p className="text-xs text-muted">
+                            Squad: <span className="font-semibold text-ink">{r.squadName || 'Solo'}</span> ({r.squad?.length || 0} volunteer{r.squad?.length === 1 ? '' : 's'}) · Submitted {timeAgo(r.proofSubmittedAt)}
+                          </p>
+                        </div>
+                      </div>
+
+                      <BeforeAfterSlider beforeSrc={r.photo} afterSrc={r.proofPhoto} />
+
+                      {/* Full Participant Roster so Admin sees every volunteer receiving CP */}
+                      <div className="rounded-xl bg-canvas border border-line p-3 space-y-2">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <span className="text-xs font-extrabold text-ink flex items-center gap-1.5">
+                            <Users className="w-3.5 h-3.5 text-eco" />
+                            Participants ({r.squad?.length || 0}) — Will Receive CP &amp; Combo Credit
+                          </span>
+                          {r.reporter?.name && (
+                            <span className="text-[11px] text-muted">
+                              Spotted by <strong className="text-ink">{r.reporter.name}</strong>
+                              {r.reporter.branch ? ` (${r.reporter.branch})` : ''}
+                            </span>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {(r.squad || []).map((m, idx) => {
+                            const u = m.user || {};
+                            const label = u.name || `Volunteer #${idx + 1}`;
+                            return (
+                              <div
+                                key={u._id || idx}
+                                className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-card border border-line text-xs"
+                              >
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <span className="font-extrabold text-ink truncate">{label}</span>
+                                    {u.branch && <Pill tone="neutral" className="!text-[10px] !py-0.5">{u.branch}</Pill>}
+                                    {m.isLeader && <Pill tone="lime" className="!text-[10px] !py-0.5">★ Leader</Pill>}
+                                  </div>
+                                  {u.email && <p className="text-[10px] text-muted truncate mt-0.5">{u.email}</p>}
+                                </div>
+                                <Pill tone={m.checkedInAt ? 'eco' : 'neutral'} className="!text-[10px] shrink-0">
+                                  {m.checkedInAt ? '✓ QR Verified' : 'Joined'}
+                                </Pill>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {r.proofNote && (
+                        <p className="text-xs text-ink bg-canvas border border-line rounded-xl px-3 py-2">
+                          <span className="font-bold">Squad note:</span> {r.proofNote}
+                        </p>
+                      )}
+
+                      <div className="flex flex-col sm:flex-row gap-2 bg-eco-soft/35 border border-eco/20 rounded-xl p-2.5">
+                        <div className="relative flex-1">
+                          <QrCode className="w-3.5 h-3.5 text-eco absolute left-2.5 top-1/2 -translate-y-1/2" />
+                          <input
+                            value={qrInputs[r._id] || ''}
+                            onChange={(e) => setQrInputs((p) => ({ ...p, [r._id]: e.target.value }))}
+                            placeholder="Optional: Verify volunteer QR pass (RLP-XXXXXX)..."
+                            className="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-line bg-white text-xs font-mono uppercase focus:outline-none focus:ring-2 focus:ring-eco/30"
+                          />
+                        </div>
+                        <Button size="sm" variant="secondary" disabled={verifyBusyId === r._id} onClick={() => handleCheckInQr(r._id)}>
+                          Verify QR
+                        </Button>
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        <Button disabled={verifyBusyId === r._id} onClick={() => handleVerifyCleanup(r._id, true)}>
+                          <CheckCircle2 className="w-4 h-4" /> Approve &amp; Credit CP
+                        </Button>
+                        <Button variant="outline" disabled={verifyBusyId === r._id} onClick={() => handleVerifyCleanup(r._id, false)}>
+                          <XCircle className="w-4 h-4" /> Reject Proof
+                        </Button>
+                      </div>
+                    </Card>
+                  );
+                })
+              )}
+            </div>
+          )}
+
+          {/* SUB-TAB 3: CHARITY DESK VERIFICATION QUEUE */}
+          {approvalSubTab === 'charity' && (
+            <div className="space-y-4">
+              {pendingCharity.length === 0 ? (
+                <EmptyState
+                  mood="happy"
+                  title="Charity desk queue is clear!"
+                  body="No pending clothes or sealed-food donations awaiting desk verification across campus."
+                />
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {pendingCharity.map((d) => (
+                    <Card key={d._id} className="p-4 space-y-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="text-sm font-extrabold text-ink">
+                            {d.donor?.name || 'Student'} <span className="text-xs font-semibold text-muted">({d.donorBranch || d.donor?.branch || 'Campus'})</span>
+                          </p>
+                          <p className="text-xs text-muted">{d.dropDesk} · {timeAgo(d.createdAt)}</p>
+                        </div>
+                        <Pill tone="hot">{d.category} · {d.kitCount} kit(s)</Pill>
+                      </div>
+                      <div className="space-y-1">
+                        {(d.items || []).map((it, idx) => (
+                          <div key={idx} className="flex items-center justify-between text-xs bg-canvas rounded-lg px-2.5 py-1.5 border border-line">
+                            <span className="font-semibold text-ink">{it.name}</span>
+                            <span className="font-bold text-muted">×{it.qty}</span>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="flex gap-2">
+                        <Button size="sm" className="flex-1" disabled={verifyBusyId === d._id} onClick={() => handleVerifyCharity(d._id, true)}>
+                          <CheckCircle2 className="w-3.5 h-3.5" /> Verify &amp; Credit CP
+                        </Button>
+                        <Button size="sm" variant="outline" disabled={verifyBusyId === d._id} onClick={() => handleVerifyCharity(d._id, false)}>
+                          Reject
+                        </Button>
+                      </div>
+                    </Card>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* TAB 0.5: OFFICIAL QUERIES, COMPLAINTS & REQUESTS INBOX */}
       {tab === 'tickets' && (
@@ -591,13 +971,23 @@ export default function AdminDashboard() {
                     </div>
                     <p className="text-[11px] text-muted">{item.cpPrice} CP · {item.category}</p>
                   </div>
-                  <Button
-                    size="sm"
-                    variant={item.isDropOfDay ? 'soft' : 'outline'}
-                    onClick={() => handleFeatureDrop(item._id)}
-                  >
-                    {item.isDropOfDay ? 'Re-feature' : 'Make Drop'}
-                  </Button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <Button
+                      size="sm"
+                      variant={item.isDropOfDay ? 'soft' : 'outline'}
+                      onClick={() => handleFeatureDrop(item._id)}
+                    >
+                      {item.isDropOfDay ? 'Re-feature' : 'Make Drop'}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="urgent"
+                      onClick={() => handleRemoveStoreItem(item)}
+                      title="Remove listing from store"
+                    >
+                      Remove
+                    </Button>
+                  </div>
                 </div>
               ))}
             </div>

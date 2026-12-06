@@ -6,3 +6,5 @@ server/uploads/*
 !server/uploads/seed/
 *.log
 .DS_Store
+ReLoop-Campus-BMSCE-Report.pdf
+ReLoop-Campus-BMSCE-Presentation.pptx

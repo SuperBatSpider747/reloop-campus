@@ -30,10 +30,12 @@ export const PRIORITIES = ['Low', 'Medium', 'Urgent Hazard'];
 export const PRIORITY_KEY = Object.freeze({ Low: 'low', Medium: 'medium', 'Urgent Hazard': 'urgent' });
 
 export const REPORT_STATUS = Object.freeze({
+  AWAITING_APPROVAL: 'awaiting_approval',
   OPEN: 'open',
   IN_PROGRESS: 'in_progress',
   PENDING: 'pending_verification',
   VERIFIED: 'verified',
+  REJECTED: 'rejected',
   FLAGGED: 'flagged',
   REMOVED: 'removed',
 });

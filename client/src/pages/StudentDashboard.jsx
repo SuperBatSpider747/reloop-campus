@@ -19,11 +19,9 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { usePrefs } from '../context/PreferencesContext';
-import { acpApi, charityApi, pointsApi, reportsApi, storeApi, userApi } from '../api/endpoints';
+import { acpApi, charityApi, pointsApi, reportsApi, storeApi } from '../api/endpoints';
 import { apiError } from '../api/client';
 import Mascot from '../components/Mascot';
-import EcoGardenCard from '../components/EcoGardenCard';
-import ThoughtNote from '../components/ThoughtNote';
 import { Button, Card, Modal, Pill, ProgressBar, Skeleton, timeAgo } from '../components/UI';
 
 const TX_LABELS = {
@@ -56,15 +54,13 @@ export default function StudentDashboard() {
   const [convertOpen, setConvertOpen] = useState(false);
   const [acpAmount, setAcpAmount] = useState(1);
   const [converting, setConverting] = useState(false);
-  const [titleBusy, setTitleBusy] = useState(false);
 
   const loadAll = useCallback(async () => {
     try {
-      const [g, c, s, l, sos, drop, ms] = await Promise.all([
+      const [g, c, s, sos, drop, ms] = await Promise.all([
         acpApi.gauge(),
         pointsApi.combo(),
         pointsApi.summary(),
-        pointsApi.ledger({ limit: 15, ...(txFilter ? { type: txFilter } : {}) }),
         reportsApi.activeSos(),
         storeApi.dropOfDay(),
         charityApi.milestone(),
@@ -72,7 +68,6 @@ export default function StudentDashboard() {
       setGauge(g.data);
       setCombo(c.data);
       setSummary(s.data);
-      setLedger(l.data || []);
       setPulse({ sosCount: sos.data?.length || 0, drop: drop.data, milestone: ms.data });
       if (g.data?.maxConvertible >= 1) setAcpAmount(1);
     } catch (err) {
@@ -80,11 +75,24 @@ export default function StudentDashboard() {
     } finally {
       setLoading(false);
     }
+  }, [toast]);
+
+  const loadLedger = useCallback(async () => {
+    try {
+      const l = await pointsApi.ledger({ limit: 15, ...(txFilter ? { type: txFilter } : {}) });
+      setLedger(l.data || []);
+    } catch (err) {
+      toast.error('Could not load ledger', apiError(err));
+    }
   }, [txFilter, toast]);
 
   useEffect(() => {
     loadAll();
   }, [loadAll]);
+
+  useEffect(() => {
+    loadLedger();
+  }, [loadLedger]);
 
   async function handleConvert(e) {
     e.preventDefault();
@@ -97,25 +105,11 @@ export default function StudentDashboard() {
         'Activity Points locked into your semester transcript.',
       );
       setConvertOpen(false);
-      await refreshUser();
-      await loadAll();
+      await Promise.all([refreshUser(), loadAll(), loadLedger()]);
     } catch (err) {
       toast.error('Conversion blocked', apiError(err));
     } finally {
       setConverting(false);
-    }
-  }
-
-  async function handleEquipTitle(title) {
-    setTitleBusy(true);
-    try {
-      await userApi.updateMe({ activeTitle: title });
-      await refreshUser();
-      toast.success(`Aura equipped: ${title}`, 'Flexing on the campus leaderboard.');
-    } catch (err) {
-      toast.error('Could not equip title', apiError(err));
-    } finally {
-      setTitleBusy(false);
     }
   }
 
@@ -131,23 +125,19 @@ export default function StudentDashboard() {
   }
 
   const firstName = user.name.split(' ')[0];
-  const unlockedTitles = user.unlockedTitles || [];
+  const bloomedCount = (user.badges || []).length;
 
   return (
-    <div className="space-y-4 sm:space-y-5">
-      <ThoughtNote id="student-hub" emoji="🌱" title="Start here">
-        Every cleanup, store listing, and charity drop feeds your CP wallet. Finish all 3 in a week for +25% CP, then convert eligible CP into Activity Points (ACP) below!
-      </ThoughtNote>
-
+    <div className="space-y-5">
       {/* Row 1: Hero Greeting + Live ACP Fuel Gauge */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Hero Greeting Bento */}
-        <Card className="lg:col-span-7 p-4 sm:p-6 bg-gradient-to-br from-white via-white to-eco-soft/40 flex flex-col justify-between">
+        <Card className="lg:col-span-7 p-5 sm:p-6 bg-gradient-to-br from-white via-white to-eco-soft/45 border-eco/25 flex flex-col justify-between">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                 <Pill tone="eco">
-                  <Award className="w-3.5 h-3.5" /> {user.auraTitle}
+                  <Award className="w-3.5 h-3.5" /> 🌿 {user.auraTitle}
                 </Pill>
                 <Pill tone="hot">
                   <Flame className="w-3.5 h-3.5" /> {user.streak?.current ?? 0}d streak
@@ -158,53 +148,31 @@ export default function StudentDashboard() {
                   </Pill>
                 ))}
               </div>
-              <h1 className="mt-2.5 text-xl sm:text-3xl font-extrabold tracking-tight text-ink">
-                {t('studentGreeting', { name: firstName })}
+              <h1 className="mt-3 text-2xl sm:text-3xl font-extrabold tracking-tight text-ink">
+                {t('studentGreeting', { name: firstName })} 🌱
               </h1>
               <p className="text-xs sm:text-sm text-muted mt-1">
                 {t('studentSub', { cp: summary?.thisWeek?.earned ?? 0, actions: summary?.thisWeek?.actions ?? 0 })}
               </p>
             </div>
-            <Mascot mood={combo?.completed ? 'celebrate' : 'happy'} size={58} float className="shrink-0 sm:w-[76px] sm:h-[76px]" />
+            <Mascot mood={combo?.completed ? 'celebrate' : 'happy'} size={62} float className="shrink-0 sm:w-[76px] sm:h-[76px]" />
           </div>
 
-          {/* KPI Strip */}
+          {/* High-Contrast KPI Strip (Pops clearly during supervisor demos) */}
           <div className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-3">
             {[
-              { label: t('walletCp'), value: user.cpBalance.toLocaleString(), sub: `${gauge?.eligibleCp ?? 0} ACP-eligible` },
-              { label: t('acpEarned'), value: `${user.acpEarned}`, sub: `${gauge?.usedThisSemester ?? 0}/${gauge?.semesterCap ?? 20} sem` },
-              { label: t('cleanups'), value: user.stats?.cleanups ?? 0, sub: `${user.stats?.sosResponses ?? 0} SOS` },
-              { label: t('charityDrops'), value: user.stats?.charityDrops ?? 0, sub: `${user.stats?.sales ?? 0} sales` },
+              { label: t('walletCp'), value: user.cpBalance.toLocaleString(), sub: `${gauge?.eligibleCp ?? 0} ACP-eligible`, accent: 'border-t-2 border-t-eco' },
+              { label: t('acpEarned'), value: `${user.acpEarned}`, sub: `${gauge?.usedThisSemester ?? 0}/${gauge?.semesterCap ?? 20} sem`, accent: 'border-t-2 border-t-lime' },
+              { label: t('cleanups'), value: user.stats?.cleanups ?? 0, sub: `${user.stats?.sosResponses ?? 0} SOS`, accent: 'border-t-2 border-t-hot' },
+              { label: t('charityDrops'), value: user.stats?.charityDrops ?? 0, sub: `${user.stats?.sales ?? 0} sales`, accent: 'border-t-2 border-t-purple-500' },
             ].map((k) => (
-              <div key={k.label} className="rounded-2xl bg-white/90 border border-line p-3">
-                <p className="text-[11px] font-semibold text-muted">{k.label}</p>
-                <p className="text-xl font-extrabold text-ink tabular-nums mt-0.5">{k.value}</p>
+              <div key={k.label} className={`rounded-2xl bg-card border border-line ${k.accent} p-3.5 shadow-xs`}>
+                <p className="text-[11px] font-bold text-muted">{k.label}</p>
+                <p className="text-2xl font-extrabold text-ink tabular-nums mt-0.5">{k.value}</p>
                 <p className="text-[10px] text-muted mt-0.5 truncate">{k.sub}</p>
               </div>
             ))}
           </div>
-
-          {/* Aura Title Switcher */}
-          {unlockedTitles.length > 0 && (
-            <div className="mt-4 pt-3.5 border-t border-line flex items-center gap-2 flex-wrap">
-              <span className="text-[11px] font-bold text-muted uppercase tracking-wider">{t('auraTitleLabel')}</span>
-              {unlockedTitles.map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  disabled={titleBusy}
-                  onClick={() => handleEquipTitle(t)}
-                  className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition-all cursor-pointer ${
-                    user.auraTitle === t
-                      ? 'bg-ink text-white border-ink'
-                      : 'bg-white text-muted border-line hover:border-ink/40 hover:text-ink'
-                  }`}
-                >
-                  {t}
-                </button>
-              ))}
-            </div>
-          )}
         </Card>
 
         {/* Live ACP Fuel Gauge Card */}
@@ -297,6 +265,11 @@ export default function StudentDashboard() {
           <div className="mt-4 space-y-2.5">
             {(combo?.steps || []).map((step) => {
               const linkMap = { cleanup: '/waste', listing: '/store', charity: '/charity' };
+              const hintMap = {
+                cleanup: 'Join an approved spot → click Proof to upload after-photo → get verified',
+                listing: 'Post any dorm item on the Recycle Store',
+                charity: 'Log clothes/food drop → verified at eco desk',
+              };
               return (
                 <Link
                   key={step.key}
@@ -307,17 +280,22 @@ export default function StudentDashboard() {
                       : 'bg-canvas/70 border-line hover:border-eco/40 text-ink'
                   }`}
                 >
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-start gap-3 min-w-0">
                     {step.done ? (
-                      <CheckCircle2 className="w-5 h-5 text-eco shrink-0" />
+                      <CheckCircle2 className="w-5 h-5 text-eco shrink-0 mt-0.5" />
                     ) : (
-                      <Circle className="w-5 h-5 text-muted shrink-0" />
+                      <Circle className="w-5 h-5 text-muted shrink-0 mt-0.5" />
                     )}
-                    <span className={`text-sm font-semibold ${step.done ? 'line-through opacity-80' : ''}`}>
-                      {step.label}
-                    </span>
+                    <div className="min-w-0">
+                      <span className={`text-sm font-semibold block ${step.done ? 'line-through opacity-80' : ''}`}>
+                        {step.label}
+                      </span>
+                      {!step.done && hintMap[step.key] && (
+                        <span className="text-[11px] text-muted block mt-0.5">{hintMap[step.key]}</span>
+                      )}
+                    </div>
                   </div>
-                  {!step.done && <ArrowRight className="w-4 h-4 text-muted" />}
+                  {!step.done && <ArrowRight className="w-4 h-4 text-muted shrink-0" />}
                 </Link>
               );
             })}
@@ -397,13 +375,28 @@ export default function StudentDashboard() {
         </div>
       </div>
 
-      {/* Row 2.5: Blooming Botanical Badge Garden */}
-      <EcoGardenCard
-        badges={user.badges || []}
-        activeTitle={user.auraTitle}
-        onEquipTitle={handleEquipTitle}
-        busy={titleBusy}
-      />
+      {/* Row 2.5: Clean Compact Badge Garden Portal (Full gamified garden lives at /badges) */}
+      <Link to="/badges" className="block group">
+        <Card hover className="p-4 sm:p-5 bg-gradient-to-r from-white via-white to-lime-soft/50 border-eco/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-12 h-12 rounded-2xl bg-eco-soft border border-eco/25 flex items-center justify-center text-2xl shrink-0">
+              🪴
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-sm sm:text-base font-extrabold text-ink">🌿 Blooming Badge Garden &amp; Aura Titles</h2>
+                <Pill tone="eco" className="!text-[11px]">{bloomedCount}/7 Bloomed</Pill>
+              </div>
+              <p className="text-xs text-muted mt-0.5">
+                Track Eco Rank XP, live badge progress bars &amp; equip your wearable Aura Title.
+              </p>
+            </div>
+          </div>
+          <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-eco text-white text-xs font-bold shrink-0 group-hover:bg-eco-dark transition-colors">
+            Open Badge Garden <ArrowRight className="w-3.5 h-3.5" />
+          </span>
+        </Card>
+      </Link>
 
       {/* Row 3: Recent CP Ledger Feed */}
       <Card className="p-4 sm:p-6">

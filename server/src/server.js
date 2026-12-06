@@ -10,10 +10,10 @@ async function start() {
     const { seedDatabase } = await import('./seed/seed.js');
     await seedDatabase();
   }
-  await ensureCommunityDefaults();
-  await getSettings();
+  await Promise.all([ensureCommunityDefaults(), getSettings()]);
 
-  const server = app.listen(env.port, () => {
+  const host = env.isProd ? '0.0.0.0' : '0.0.0.0';
+  const server = app.listen(env.port, host, () => {
     console.log(`♻️  ReLoop Campus API live → http://localhost:${env.port}/api/health (${env.nodeEnv})`);
   });
 

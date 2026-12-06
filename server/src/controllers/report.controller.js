@@ -13,8 +13,8 @@ import { earn, awardBadge, markComboActivity, checkMilestoneBadges } from '../se
 import { notify, notifyRole, notifyIncharges } from '../services/notification.service.js';
 
 const POPULATE = [
-  { path: 'reporter', select: 'name branch avatar' },
-  { path: 'squad.user', select: 'name branch avatar' },
+  { path: 'reporter', select: 'name email branch avatar' },
+  { path: 'squad.user', select: 'name email branch avatar' },
   { path: 'verifiedBy', select: 'name role' },
 ];
 
@@ -51,26 +51,111 @@ async function loadReport(id, select) {
   return report;
 }
 
+async function findBlockingSos(branch) {
+  const now = new Date();
+  const filter = {
+    isSos: true,
+    expiresAt: { $gt: now },
+    status: { $in: ACTIVE_REPORT_STATUSES },
+  };
+  if (branch) {
+    filter.$or = [{ branch }, { branch: null }];
+  }
+  return WasteReport.findOne(filter).select('title branch expiresAt').lean();
+}
+
 export async function createReport(req, res) {
-  assert(req.file, 'Snap a photo of the mess first 📸');
+  assert(req.file && req.file.buffer?.length > 0, 'A real photo of the waste spot is mandatory 📸');
   const s = await getSettings();
   const recent = await WasteReport.countDocuments({ reporter: req.user._id, createdAt: { $gte: new Date(Date.now() - 3_600_000) } });
   if (recent >= s.limits.reportsPerHour) throw new AppError(`Whoa, eco-warrior — max ${s.limits.reportsPerHour} reports per hour 🐢`, 429);
 
   const now = new Date();
-  const isSos = req.body.priority === 'Urgent Hazard';
+  const wantsSos = req.body.priority === 'Urgent Hazard';
+
+  // ALL newly reported waste spots enter awaiting_approval until Campus Admin approves & publishes them
   const report = await WasteReport.create({
     ...req.body,
     reporter: req.user._id,
     branch: req.user.branch ?? null,
     photo: fileUrl(req.file),
-    isSos,
-    ...(isSos ? { sosStartedAt: now, sosTriggeredBy: req.user._id, expiresAt: addMinutes(now, s.sos.windowMinutes) } : {}),
-    maxSquadSize: isSos ? s.sos.maxResponders : s.squadMaxSize,
+    status: REPORT_STATUS.AWAITING_APPROVAL,
+    isSos: false,
+    maxSquadSize: wantsSos ? s.sos.maxResponders : s.squadMaxSize,
   });
   await User.updateOne({ _id: req.user._id }, { $inc: { 'stats.reports': 1 } });
 
-  if (isSos) {
+  await notifyRole(ROLES.ADMIN, {
+    type: 'verification',
+    title: '📋 New waste spot awaiting approval',
+    body: `${req.user.name} (${req.user.branch || 'Campus'}) reported "${report.title}" @ ${zoneName(report.zone)}. Review in Approvals Hub.`,
+    refId: report._id,
+    refModel: 'WasteReport',
+  });
+  await report.populate(POPULATE);
+  send(res, shape(report, req.user._id), 201);
+}
+
+/** Admin approves or rejects a newly reported waste spot before it goes live to students & branch incharges. */
+export async function approveSpot(req, res) {
+  const { approve, note } = req.body;
+  const s = await getSettings();
+  const report = await loadReport(req.params.id);
+  assert(report.status === REPORT_STATUS.AWAITING_APPROVAL, 'This spot report has already been reviewed', 409);
+
+  if (!approve) {
+    report.set({
+      status: REPORT_STATUS.REJECTED,
+      verificationNote: note ?? 'Spot report not approved by Admin',
+    });
+    await report.save();
+    await notify([report.reporter], {
+      type: 'verification',
+      title: '🙅 Waste spot not approved',
+      body: note ?? `Your report "${report.title}" was not published. Ensure the photo & zone are clear.`,
+      refId: report._id,
+      refModel: 'WasteReport',
+    });
+    return send(res, shape(await report.populate(POPULATE), req.user._id));
+  }
+
+  const now = new Date();
+  let sosActivated = false;
+  let sosSkippedReason = null;
+
+  if (report.priority === 'Urgent Hazard') {
+    const blocking = await findBlockingSos(report.branch);
+    if (!blocking) {
+      sosActivated = true;
+      report.set({
+        isSos: true,
+        sosStartedAt: now,
+        sosTriggeredBy: req.user._id,
+        expiresAt: addMinutes(now, s.sos.windowMinutes),
+        maxSquadSize: Math.max(report.maxSquadSize || 0, s.sos.maxResponders),
+      });
+    } else {
+      const minsLeft = Math.max(1, Math.ceil((new Date(blocking.expiresAt) - now) / 60000));
+      sosSkippedReason = `Published as open spot (an active SOS already has ${minsLeft}m left)`;
+      report.set({ isSos: false });
+    }
+  }
+
+  report.set({
+    status: REPORT_STATUS.OPEN,
+    verificationNote: note ?? 'Spot approved & published by Admin',
+  });
+  await report.save();
+
+  await notify([report.reporter], {
+    type: 'verification',
+    title: sosActivated ? '🚨 Spot approved & 2x SOS LIVE!' : '✅ Waste spot approved & published!',
+    body: `"${report.title}" is now visible to students & branch incharges for cleanup.`,
+    refId: report._id,
+    refModel: 'WasteReport',
+  });
+
+  if (sosActivated) {
     await notifyRole(
       ROLES.STUDENT,
       {
@@ -80,25 +165,30 @@ export async function createReport(req, res) {
         refId: report._id,
         refModel: 'WasteReport',
       },
-      { excludeIds: [req.user._id] },
+      { excludeIds: [report.reporter] },
     );
   }
-  await report.populate(POPULATE);
-  send(res, shape(report, req.user._id), 201);
+
+  const out = shape(await report.populate(POPULATE), req.user._id);
+  send(res, { ...out, sosActivated, sosSkippedReason });
 }
 
 export async function listReports(req, res) {
   const { page, limit, status, zone, priority, branch, mine } = req.query;
-  const hidden = [REPORT_STATUS.FLAGGED, REPORT_STATUS.REMOVED];
+  const hidden = [REPORT_STATUS.AWAITING_APPROVAL, REPORT_STATUS.REJECTED, REPORT_STATUS.FLAGGED, REPORT_STATUS.REMOVED];
   const filter = {};
   if (status) {
-    if (hidden.includes(status)) {
+    if (status === REPORT_STATUS.AWAITING_APPROVAL || status === REPORT_STATUS.REJECTED) {
+      if (!mine) assert(req.user.role === ROLES.ADMIN, 'Only campus admins can review unapproved spot reports', 403);
+    } else if (hidden.includes(status)) {
       assert(isStaff(req.user), 'Only staff can browse moderated reports', 403);
       if (req.user.role === ROLES.INCHARGE) filter.branch = req.user.branch;
     }
     filter.status = status;
-  } else {
+  } else if (!mine) {
     filter.status = { $nin: hidden };
+  } else {
+    filter.status = { $ne: REPORT_STATUS.REMOVED };
   }
   if (zone) filter.zone = zone;
   if (priority) filter.priority = priority;
@@ -224,7 +314,7 @@ export async function leaveSquad(req, res) {
 }
 
 export async function submitProof(req, res) {
-  assert(req.file, 'Upload an after-photo as proof 📸');
+  assert(req.file && req.file.buffer?.length > 0, 'An after-cleanup photo is mandatory for verification 📸');
   const uid = req.user._id;
   const report = await loadReport(req.params.id);
   assert(report.status === REPORT_STATUS.IN_PROGRESS, 'Proof can only be submitted for an active cleanup', 409);
@@ -352,10 +442,20 @@ export async function verifyCleanup(req, res) {
 export async function triggerSos(req, res) {
   const s = await getSettings();
   const report = await loadReport(req.params.id);
-  assert(ACTIVE_REPORT_STATUSES.includes(report.status), 'Only open/in-progress reports can go SOS', 409);
+  assert(ACTIVE_REPORT_STATUSES.includes(report.status), 'Only approved open/in-progress reports can go SOS', 409);
   assertBranchAuthority(req.user, [report.branch]);
 
   const now = new Date();
+  const branch = req.user.role === ROLES.INCHARGE ? req.user.branch : report.branch;
+  const blocking = await findBlockingSos(branch);
+  if (blocking) {
+    const minsLeft = Math.max(1, Math.ceil((new Date(blocking.expiresAt) - now) / 60000));
+    throw new AppError(
+      `SOS already active for ${blocking.branch || 'campus'} ("${blocking.title}" — ${minsLeft}m remaining). Wait until the timer ends before triggering another SOS 🚨`,
+      409,
+    );
+  }
+
   report.set({
     isSos: true,
     priority: 'Urgent Hazard',
@@ -366,7 +466,6 @@ export async function triggerSos(req, res) {
   });
   await report.save();
 
-  const branch = req.user.role === ROLES.INCHARGE ? req.user.branch : report.branch;
   await notifyRole(
     ROLES.STUDENT,
     {
